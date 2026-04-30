@@ -64,8 +64,19 @@ class MarketingStrategist:
     def __init__(self, config: Dict[str, Any]):
         self.config = config
         self.brand = config.get("brand", {})
-        self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         self.ai_config = config.get("ai", {})
+
+        # Use Gemini API (via OpenAI-compatible endpoint)
+        gemini_api_key = os.getenv("GEMINI_API_KEY")
+        self.client = OpenAI(
+            api_key=gemini_api_key,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+        )
+        # Ensure model is set to Gemini Flash 2.5
+        if "model" not in self.ai_config or "gpt" in self.ai_config.get("model", ""):
+            self.ai_config["model"] = "gemini-2.5-flash"
+        logger.info("Using Gemini API for strategy generation")
+
         self.output_dir = Path("data/strategies")
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -275,7 +286,7 @@ Hasilkan strategi dalam format JSON berikut:
 """
 
         response = self.client.chat.completions.create(
-            model=self.ai_config.get("model", "gpt-4o"),
+            model=self.ai_config.get("model", "gemini-2.5-flash"),
             messages=[
                 {"role": "system", "content": STRATEGIST_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
@@ -328,7 +339,7 @@ Berikan rekomendasi dalam format JSON:
 """
 
         response = self.client.chat.completions.create(
-            model=self.ai_config.get("model", "gpt-4o"),
+            model=self.ai_config.get("model", "gemini-2.5-flash"),
             messages=[
                 {"role": "system", "content": STRATEGIST_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},

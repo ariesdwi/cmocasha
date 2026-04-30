@@ -108,22 +108,16 @@ class ContentGenerator:
         self.brand = config.get("brand", {})
         self.ai_config = config.get("ai", {})
         
-        # Support both Gemini and OpenAI via OpenAI SDK
+        # Use Gemini API (via OpenAI-compatible endpoint)
         gemini_api_key = os.getenv("GEMINI_API_KEY")
-        openai_api_key = os.getenv("OPENAI_API_KEY")
-        
-        if gemini_api_key:
-            self.client = OpenAI(
-                api_key=gemini_api_key,
-                base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
-            )
-            # Default model for Gemini if a GPT model was set in config
-            if "model" not in self.ai_config or "gpt" in self.ai_config.get("model", ""):
-                self.ai_config["model"] = "gemini-2.5-flash"
-            logger.info("Using Gemini API for content generation")
-        else:
-            self.client = OpenAI(api_key=openai_api_key)
-            logger.info("Using OpenAI API for content generation")
+        self.client = OpenAI(
+            api_key=gemini_api_key,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+        )
+        # Ensure model is set to Gemini Flash 2.5
+        if "model" not in self.ai_config or "gpt" in self.ai_config.get("model", ""):
+            self.ai_config["model"] = "gemini-2.5-flash"
+        logger.info("Using Gemini API for content generation")
             
         self.queue_dir = Path(config.get("scheduler", {}).get("queue_dir", "data/queue"))
         self.queue_dir.mkdir(parents=True, exist_ok=True)
@@ -272,24 +266,58 @@ class ContentGenerator:
     "scene_breakdown": [
       {
         "scene": 1,
-        "duration_sec": 3,
-        "visual": "Stock video dompet kosong + teks hook bold",
-        "color_palette": ["#2E7D32", "#FFFFFF"],
-        "vo": "Kalimat hook"
+        "label": "Hook – Problem",
+        "duration_sec": 4,
+        "timestamp": "0:00 – 0:04",
+        "visual": "Stock video dompet kosong/saldo menipis + overlay teks bold",
+        "text_overlay": "Punya emas tapi nggak tahu total kekayaanmu?",
+        "text_animation": "zoom-in fade",
+        "music_or_sfx": "Upbeat, sedikit melankolis",
+        "vo": "Kalimat hook",
+        "color_palette": ["#2E7D32", "#212121"],
+        "typography": "Plus Jakarta Sans Bold – 52px"
       },
       {
         "scene": 2,
-        "duration_sec": 4,
-        "visual": "Stock video orang sibuk + subtitle kontras",
-        "color_palette": ["#FFFFFF", "#212121"],
-        "vo": "Validasi masalah"
+        "label": "Solusi – Tips Berurutan",
+        "duration_sec": 18,
+        "timestamp": "0:04 – 0:22",
+        "visual": "Sub-scene per tip dengan motion graphic + stock insert + screencast app",
+        "music_or_sfx": "Intensitas meningkat",
+        "vo": "Gunakan Casha untuk atur hartamu...",
+        "sub_scenes": [
+          {
+            "tip": 1,
+            "duration_sec": 4,
+            "visual": "Screencast buka aplikasi",
+            "text_overlay": "Buka Aplikasi Casha 📊",
+            "vo": "Buka aplikasi Casha."
+          },
+          {
+            "tip": 2,
+            "duration_sec": 4,
+            "visual": "Navigasi ke Aset Emas",
+            "text_overlay": "Tambah Aset Emas 🛍️",
+            "vo": "Tambahkan aset emasmu."
+          }
+        ],
+        "color_palette": ["#FFFFFF", "#4CAF50", "#212121"],
+        "typography": "Inter Regular – 28px"
       },
       {
         "scene": 3,
-        "duration_sec": 4,
-        "visual": "Motion graphic teks besar untuk pattern interrupt",
-        "color_palette": ["#2E7D32", "#FFFFFF"],
-        "vo": "Transisi ke solusi"
+        "label": "CTA – Close",
+        "duration_sec": 8,
+        "timestamp": "0:22 – 0:30",
+        "visual": "Logo Casha + tombol download animasi",
+        "text_overlay": "Download Casha Sekarang! 🚀",
+        "text_animation": "bounce-in",
+        "music_or_sfx": "Efek suara 'SWISH' atau 'POP'",
+        "vo": "Yuk, mulai sekarang! Download Casha gratis di link bio.",
+        "color_palette": ["#2E7D32", "#4CAF50", "#FFFFFF"],
+        "typography": "Plus Jakarta Sans Bold – 48px",
+        "retention_hook": true,
+        "note": "Animasi CTA menarik perhatian"
       }
     ],
     "bgm_mood": "upbeat / motivational",
@@ -410,18 +438,42 @@ Hasilkan dalam format JSON:
 }}'''}
 """
 
-        response = self.client.chat.completions.create(
-            model=self.ai_config.get("model", "gpt-4o"),
-            messages=[
-                {"role": "system", "content": CONTENT_SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=self.ai_config.get("temperature", 0.85),
-            max_tokens=4000 if json_schema else self.ai_config.get("max_tokens", 2000),
-            response_format={"type": "json_object"},
-        )
-
-        content = json.loads(response.choices[0].message.content)
+        # Retry logic: jika JSON terpotong (truncated), coba sekali lagi dengan max_tokens lebih besar
+        max_tokens = self.ai_config.get("max_tokens", 8192)
+        for attempt in range(2):
+            response = self.client.chat.completions.create(
+                model=self.ai_config.get("model", "gemini-2.5-flash"),
+                messages=[
+                    {"role": "system", "content": CONTENT_SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=self.ai_config.get("temperature", 0.85),
+                max_tokens=max_tokens,
+                response_format={"type": "json_object"},
+            )
+            raw = response.choices[0].message.content or ""
+            try:
+                content = json.loads(raw)
+                break  # sukses, keluar dari retry loop
+            except json.JSONDecodeError as e:
+                if attempt == 0:
+                    logger.warning(
+                        f"JSON parse gagal (attempt {attempt+1}): {e} — "
+                        f"finish_reason={response.choices[0].finish_reason}, "
+                        f"tokens_used={response.usage.total_tokens if response.usage else '?'}. "
+                        f"Retrying dengan max_tokens lebih besar..."
+                    )
+                    max_tokens = 16000  # paksa lebih besar di retry ke-2
+                else:
+                    logger.error(
+                        f"JSON parse tetap gagal setelah retry. "
+                        f"finish_reason={response.choices[0].finish_reason}. "
+                        f"Raw (200 char): {raw[:200]}"
+                    )
+                    raise ValueError(
+                        f"Gemini mengembalikan JSON tidak valid: {e}. "
+                        f"finish_reason={response.choices[0].finish_reason}"
+                    ) from e
         
         # Enrich dengan metadata
         content["id"] = str(uuid.uuid4())[:8].upper()

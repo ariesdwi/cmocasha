@@ -36,28 +36,31 @@ class SetupWizard:
         ))
         console.print()
 
-        self._check_openai()
+        self._check_gemini()
         self._check_platforms()
         self._check_config_yaml()
         self._show_summary()
 
-    def _check_openai(self) -> None:
-        """Validasi OpenAI API key."""
-        console.print("[bold]1️⃣  OpenAI API Key[/bold]")
-        key = os.getenv("OPENAI_API_KEY", "")
+    def _check_gemini(self) -> None:
+        """Validasi Gemini API key."""
+        console.print("[bold]1️⃣  Gemini API Key[/bold]")
+        key = os.getenv("GEMINI_API_KEY", "")
         
-        if key and key.startswith("sk-"):
-            console.print("  [green]✓[/green] OPENAI_API_KEY sudah dikonfigurasi")
+        if key:
+            console.print("  [green]✓[/green] GEMINI_API_KEY sudah dikonfigurasi")
             try:
                 from openai import OpenAI
-                client = OpenAI(api_key=key)
+                client = OpenAI(
+                    api_key=key,
+                    base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+                )
                 models = client.models.list()
-                console.print("  [green]✓[/green] Koneksi ke OpenAI berhasil!")
+                console.print("  [green]✓[/green] Koneksi ke Gemini API berhasil!")
             except Exception as e:
-                console.print(f"  [red]✗[/red] Gagal koneksi OpenAI: {str(e)[:80]}")
+                console.print(f"  [red]✗[/red] Gagal koneksi Gemini API: {str(e)[:80]}")
         else:
-            console.print("  [yellow]⚠[/yellow]  OPENAI_API_KEY belum dikonfigurasi")
-            console.print("  → Tambahkan ke file [bold].env[/bold]: OPENAI_API_KEY=sk-...")
+            console.print("  [yellow]⚠[/yellow]  GEMINI_API_KEY belum dikonfigurasi")
+            console.print("  → Tambahkan ke file [bold].env[/bold]: GEMINI_API_KEY=AIza...")
         console.print()
 
     def _check_platforms(self) -> None:

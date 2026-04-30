@@ -28,17 +28,15 @@ class TrendWatcher:
         self.ai_config = config.get("ai", {})
         self.brand = config.get("brand", {})
         
-        # Support both Gemini and OpenAI
+        # Use Gemini API (via OpenAI-compatible endpoint)
         gemini_api_key = os.getenv("GEMINI_API_KEY")
-        openai_api_key = os.getenv("OPENAI_API_KEY")
-        
-        if gemini_api_key:
-            self.client = OpenAI(
-                api_key=gemini_api_key,
-                base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
-            )
-        else:
-            self.client = OpenAI(api_key=openai_api_key)
+        self.client = OpenAI(
+            api_key=gemini_api_key,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
+        )
+        # Ensure model is set to Gemini Flash 2.5
+        if "model" not in self.ai_config or "gpt" in self.ai_config.get("model", ""):
+            self.ai_config["model"] = "gemini-2.5-flash"
 
     def fetch_current_trends(self) -> List[Dict[str, str]]:
         """Fetch berita terbaru dari RSS feeds (CNBC Indonesia / Bisnis)."""
@@ -112,7 +110,7 @@ Buatlah output dalam format JSON:
         console.print("[dim]🧠 AI sedang merumuskan angle marketing berdasarkan tren...[/dim]")
         
         response = self.client.chat.completions.create(
-            model=self.ai_config.get("model", "gpt-4o"),
+            model=self.ai_config.get("model", "gemini-2.5-flash"),
             messages=[{"role": "user", "content": prompt}],
             temperature=0.7,
             response_format={"type": "json_object"}

@@ -33,6 +33,7 @@ interface Scene {
   text_overlay?: string;
   text_animation?: string;
   vo?: string;
+  music_or_sfx?: string;
   color_palette?: string[];
   typography?: string;
   retention_hook?: boolean;
@@ -290,6 +291,7 @@ function SceneTimeline({ scenes }: { scenes: Scene[] }) {
           </div>
           {s.text_overlay && <div style={{ fontSize: '0.8rem', color: '#333', fontWeight: 600, marginBottom: '0.2rem' }}>📌 "{s.text_overlay}"</div>}
           {s.vo          && <div style={{ fontSize: '0.78rem', color: '#555', marginBottom: '0.2rem' }}>🎙 {s.vo}</div>}
+          {s.music_or_sfx && <div style={{ fontSize: '0.78rem', color: '#1565C0', marginBottom: '0.2rem' }}>🎵 {s.music_or_sfx}</div>}
           {s.visual      && <div style={{ fontSize: '0.75rem', color: '#777' }}>🎥 {s.visual}</div>}
           {s.note        && <div style={{ fontSize: '0.72rem', color: '#E65100', marginTop: '0.25rem', fontStyle: 'italic' }}>💡 {s.note}</div>}
           {!!s.sub_scenes?.length && (
@@ -1312,18 +1314,51 @@ function StrategyPage() {
               </div>
             )}
 
-            {/* KPI Targets */}
-            {s.kpi_targets && (
-              <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#6A1B9A', marginBottom: '1rem' }}>🎯 KPI Targets</div>
-                {Object.entries(s.kpi_targets).map(([k, v]) => (
-                  <div key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.55rem 0', borderBottom: '1px solid #f5f5f5' }}>
-                    <span style={{ fontSize: '0.82rem', color: '#555', textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</span>
-                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: '#6A1B9A', fontFamily: 'var(--font-sans)' }}>{v}</span>
+            {/* KPI Targets – hanya tampil jika ada data real IG untuk dibandingkan */}
+            {igMetrics && s.kpi_targets && (() => {
+              // Map KPI keys ke nilai aktual dari IG API
+              const realMap: Record<string, { value: string; label: string; color: string }> = {
+                follower_growth:        { value: `+${igMetrics.followers_gained?.toLocaleString('id-ID') ?? 0}`, label: 'Aktual', color: '#1565C0' },
+                engagement_rate:        { value: `${igMetrics.engagement_rate ?? 0}%`,                           label: 'Aktual', color: igMetrics.engagement_rate >= 3.5 ? '#2E7D32' : '#E65100' },
+                reach_per_post:         { value: igMetrics.posts_count ? `${Math.round((igMetrics.total_reach ?? 0) / igMetrics.posts_count).toLocaleString('id-ID')}` : '–', label: 'Aktual avg/post', color: '#1565C0' },
+                profile_visits:         { value: (igMetrics.profile_visits ?? 0).toLocaleString('id-ID'),        label: 'Aktual', color: '#6A1B9A' },
+                link_clicks:            { value: (igMetrics.link_clicks ?? 0).toLocaleString('id-ID'),           label: 'Aktual', color: '#6A1B9A' },
+                app_install_attribution:{ value: '–',                                                            label: 'Tidak tersedia di API', color: '#bbb' },
+              };
+              const entries = Object.entries(s.kpi_targets).filter(([k]) => realMap[k] || true);
+              return (
+                <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#6A1B9A' }}>🎯 KPI Targets vs Aktual</div>
+                    <span style={{ background: '#e8f5e9', color: '#2E7D32', fontSize: '0.67rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: 999, letterSpacing: '0.06em' }}>● LIVE</span>
                   </div>
-                ))}
-              </div>
-            )}
+                  {/* Header kolom */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.5rem', padding: '0.3rem 0', marginBottom: '0.25rem' }}>
+                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Metrik</span>
+                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right', minWidth: 70 }}>Target AI</span>
+                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right', minWidth: 80 }}>Aktual</span>
+                  </div>
+                  {entries.map(([k, v]) => {
+                    const real = realMap[k as keyof typeof realMap];
+                    const isNA = real?.value === '–';
+                    // Skip app_install_attribution karena tidak ada data real
+                    if (k === 'app_install_attribution') return null;
+                    return (
+                      <div key={k} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.5rem', alignItems: 'center', padding: '0.55rem 0', borderBottom: '1px solid #f5f5f5' }}>
+                        <span style={{ fontSize: '0.82rem', color: '#555', textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</span>
+                        <span style={{ fontWeight: 500, fontSize: '0.8rem', color: '#9C27B0', fontFamily: 'var(--font-sans)', textAlign: 'right', minWidth: 70, background: '#f3e5f5', padding: '0.15rem 0.5rem', borderRadius: 6 }}>{v as string}</span>
+                        <span style={{ fontWeight: 700, fontSize: '0.82rem', color: isNA ? '#ccc' : real?.color, fontFamily: 'var(--font-sans)', textAlign: 'right', minWidth: 80, background: isNA ? '#fafafa' : (real?.color + '12'), padding: '0.15rem 0.5rem', borderRadius: 6 }}>
+                          {real?.value ?? '–'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div style={{ marginTop: '0.75rem', fontSize: '0.72rem', color: '#bbb', fontStyle: 'italic' }}>
+                    Target = proyeksi AI · Aktual = data real Instagram API
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* ── Content plan ── */}
