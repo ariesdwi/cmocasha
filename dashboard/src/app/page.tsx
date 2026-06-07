@@ -78,8 +78,13 @@ interface CMOContent {
   _filename?: string;
   _filepath?: string;
   // flat fields
+  niche?: string;
   hook?: string;
   caption?: string;
+  script?: string[];
+  slides?: string[];
+  cta?: string;
+  posting_time?: string;
   hashtags?: HashtagGroups | string[];
   best_post_time?: string | { primary: string; secondary: string };
   hook_visual?: string;
@@ -94,6 +99,7 @@ interface CMOContent {
   reference_content?: string[];
   approval_workflow?: Record<string, string>;
   carousel_slides?: string[];
+  _strategy_ref?: { period?: string; generated_at?: string; main_objective?: string; key_themes?: string[] };
   // nested fields
   content?: ContentSection;
   distribution?: { best_post_time?: { primary: string; secondary: string }; posting_account?: string; utm_link?: string };
@@ -161,10 +167,10 @@ function norm(item: CMOContent) {
     hook:         c?.hook         || item.hook        || '',
     hookVisual:   c?.hook_visual  || item.hook_visual || '',
     caption:      c?.caption_reels || item.caption_reels || item.caption || '',
-    ctaPrimary:   c?.cta_primary  || item.cta_primary  || '',
+    ctaPrimary:   item.cta || c?.cta_primary  || item.cta_primary  || '',
     ctaSecondary: c?.cta_secondary || item.cta_secondary || '',
     hashtags:     (c?.hashtags    || item.hashtags) as HashtagGroups | string[] | undefined,
-    bestPostTime: item.distribution?.best_post_time || item.best_post_time,
+    bestPostTime: item.posting_time || item.distribution?.best_post_time || item.best_post_time,
     score:        item.content_score,
     persona:      item.target_persona,
     videoProd:    item.video_production,
@@ -172,7 +178,9 @@ function norm(item: CMOContent) {
     brandSafety:  item.brand_safety_notes,
     approval:     item.approval_workflow,
     refs:         item.reference_content,
-    carouselSlides: item.carousel_slides,
+    carouselSlides: item.slides || item.carousel_slides,
+    script:       item.script,
+    strategyRef:  item._strategy_ref,
   };
 }
 const PLAT_COLOR: Record<string, string> = { instagram: '#E1306C', tiktok: '#EE1D52' };
@@ -276,6 +284,106 @@ function MetaChip({ label, value }: { label: string; value: string }) {
   );
 }
 
+// ─── Script Timeline ──────────────────────────────────────────────────────────
+type ScriptLineType = 'visual' | 'narasi' | 'overlay' | 'default';
+function parseScriptLine(line: string): { type: ScriptLineType; prefix: string; body: string } {
+  if (typeof line !== 'string') line = String(line ?? '');
+  const upper = line.toUpperCase();
+  if (upper.startsWith('VISUAL:'))        return { type: 'visual',  prefix: 'VISUAL',        body: line.replace(/^VISUAL:\s*/i, '') };
+  if (upper.startsWith('NARASI:'))        return { type: 'narasi',  prefix: 'NARASI',         body: line.replace(/^NARASI:\s*/i, '') };
+  if (upper.startsWith('OVERLAY TEXT:')) return { type: 'overlay', prefix: 'OVERLAY TEXT',   body: line.replace(/^OVERLAY TEXT:\s*/i, '') };
+  if (upper.startsWith('OVERLAY:'))      return { type: 'overlay', prefix: 'OVERLAY',        body: line.replace(/^OVERLAY:\s*/i, '') };
+  return { type: 'default', prefix: '', body: line };
+}
+const SCRIPT_LINE_STYLE: Record<ScriptLineType, { icon: string; labelColor: string; labelBg: string; bodyColor: string; borderColor: string; bg: string }> = {
+  visual:  { icon: '🎥', labelColor: '#1565C0', labelBg: '#e3f2fd', bodyColor: '#1a237e', borderColor: '#90CAF9', bg: '#f3f8ff' },
+  narasi:  { icon: '🎙', labelColor: '#6A1B9A', labelBg: '#f3e5f5', bodyColor: '#311B92', borderColor: '#CE93D8', bg: '#fdf5ff' },
+  overlay: { icon: '📌', labelColor: '#E65100', labelBg: '#fff3e0', bodyColor: '#BF360C', borderColor: '#FFCC80', bg: '#fffbf5' },
+  default: { icon: '▶️', labelColor: '#2E7D32', labelBg: '#e8f5e9', bodyColor: '#212121', borderColor: '#A5D6A7', bg: '#fafff9' },
+};
+
+// Render one script item — handles both plain strings and scene objects
+function ScriptItem({ item, index }: { item: any; index: number }) {
+  // ── Object scene (dari AI baru) ──────────────────────────
+  if (item && typeof item === 'object') {
+    const scene        = item.scene || item.timestamp || `Scene ${index + 1}`;
+    const visual       = item.visual || '';
+    const overlay      = Array.isArray(item.text_overlay)
+      ? item.text_overlay.join(' / ')
+      : (item.text_overlay || '');
+    const vo           = item.vo || item.narasi || '';
+    const music        = item.music_or_sfx || '';
+    const bg_color     = item.background_color || '';
+    return (
+      <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'flex-start' }}>
+        <div style={{ flexShrink: 0, width: 28, borderRadius: 6, background: '#e8f5e9', border: '1.5px solid #A5D6A7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.6rem', fontWeight: 800, color: '#2E7D32', fontFamily: 'var(--font-sans)', padding: '0.25rem 0.15rem', textAlign: 'center', lineHeight: 1.2, minHeight: 24 }}>
+          {scene}
+        </div>
+        <div style={{ flex: 1, background: '#fafafa', border: '1px solid #e8eaed', borderRadius: 10, padding: '0.6rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+          {overlay && (
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '0.72rem', background: '#fff3e0', color: '#E65100', borderRadius: 4, padding: '0.1rem 0.4rem', fontWeight: 800, flexShrink: 0 }}>TEXT</span>
+              <span style={{ fontSize: '0.83rem', fontWeight: 700, color: '#212121', lineHeight: 1.4 }}>"{overlay}"</span>
+            </div>
+          )}
+          {visual && (
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '0.72rem', background: '#e3f2fd', color: '#1565C0', borderRadius: 4, padding: '0.1rem 0.4rem', fontWeight: 800, flexShrink: 0 }}>🎥</span>
+              <span style={{ fontSize: '0.78rem', color: '#555', lineHeight: 1.45 }}>{visual}</span>
+            </div>
+          )}
+          {vo && (
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '0.72rem', background: '#f3e5f5', color: '#6A1B9A', borderRadius: 4, padding: '0.1rem 0.4rem', fontWeight: 800, flexShrink: 0 }}>🎙</span>
+              <span style={{ fontSize: '0.78rem', color: '#555', lineHeight: 1.45 }}>{vo}</span>
+            </div>
+          )}
+          {music && (
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '0.72rem', background: '#e8f5e9', color: '#2E7D32', borderRadius: 4, padding: '0.1rem 0.4rem', fontWeight: 800, flexShrink: 0 }}>🎵</span>
+              <span style={{ fontSize: '0.78rem', color: '#555' }}>{music}</span>
+            </div>
+          )}
+          {bg_color && (
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.72rem', background: '#f5f5f5', color: '#888', borderRadius: 4, padding: '0.1rem 0.4rem', fontWeight: 800, flexShrink: 0 }}>BG</span>
+              <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: bg_color, border: '1px solid #e0e0e0', verticalAlign: 'middle' }} />
+              <span style={{ fontSize: '0.72rem', color: '#888', fontFamily: 'monospace' }}>{bg_color}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+  // ── Plain string (format lama) ──────────────────────────
+  const { type, prefix, body } = parseScriptLine(String(item ?? ''));
+  const s = SCRIPT_LINE_STYLE[type];
+  return (
+    <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'flex-start' }}>
+      <div style={{ flexShrink: 0, width: 24, height: 24, borderRadius: '50%', background: s.labelBg, border: `1.5px solid ${s.borderColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 800, color: s.labelColor, fontFamily: 'var(--font-sans)', marginTop: 2 }}>
+        {index + 1}
+      </div>
+      <div style={{ flex: 1, background: s.bg, border: `1px solid ${s.borderColor}`, borderRadius: 10, padding: '0.55rem 0.8rem' }}>
+        {prefix && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', background: s.labelBg, color: s.labelColor, borderRadius: 999, padding: '0.1rem 0.5rem', fontSize: '0.62rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: '0.3rem' }}>
+            {s.icon} {prefix}
+          </div>
+        )}
+        {!prefix && <span style={{ marginRight: '0.35rem' }}>{s.icon}</span>}
+        <div style={{ fontSize: '0.83rem', color: s.bodyColor, lineHeight: 1.55 }}>{body}</div>
+      </div>
+    </div>
+  );
+}
+
+function ScriptTimeline({ lines }: { lines: any[] }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      {lines.map((line, i) => <ScriptItem key={i} item={line} index={i} />)}
+    </div>
+  );
+}
+
 // ─── Scene Timeline ───────────────────────────────────────────────────────────
 function SceneTimeline({ scenes }: { scenes: Scene[] }) {
   return (
@@ -313,12 +421,13 @@ function SceneTimeline({ scenes }: { scenes: Scene[] }) {
 }
 
 // ─── Detail Side Panel ────────────────────────────────────────────────────────
-function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved, onBlast, onRequeue }: {
+function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved, onBlast, onRequeue, onItemUpdated }: {
   item: CMOContent; onClose: () => void;
   onPost: (id: string) => void; onDelete: (id: string) => void; posting: boolean;
   onCaptionSaved?: (id: string, newCaption: string) => void;
   onBlast?: (id: string, platforms: string) => void;
   onRequeue?: (id: string) => void;
+  onItemUpdated?: (id: string, patch: Partial<CMOContent>) => void;
 }) {
   const n = norm(item);
   const scenes = n.videoProd?.scene_breakdown || (n.visualBrief?.scene_breakdown as Scene[] | undefined) || [];
@@ -330,11 +439,33 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
   const [savingCaption, setSavingCaption] = useState(false);
   const [captionSaveMsg, setCaptionSaveMsg] = useState<string | null>(null);
   const [captionCopied, setCaptionCopied] = useState(false);
+  const [jsonCopied,    setJsonCopied]    = useState(false);
   const [blasting,      setBlasting]      = useState(false);
   const [blastMsg,      setBlastMsg]      = useState<string | null>(null);
 
+  // Edit mode states
+  const [editMode,         setEditMode]         = useState(false);
+  const [editSaving,       setEditSaving]       = useState(false);
+  const [editSaveMsg,      setEditSaveMsg]      = useState<string | null>(null);
+  const [draftFormat,      setDraftFormat]      = useState(item.format || '');
+  const [draftNiche,       setDraftNiche]       = useState(item.niche || '');
+  const [draftHook,        setDraftHook]        = useState(n.hook);
+  const [draftCta,         setDraftCta]         = useState(n.ctaPrimary);
+  const [draftPostingTime, setDraftPostingTime] = useState(item.posting_time || '');
+  const [draftHashtags,    setDraftHashtags]    = useState(() => {
+    if (!n.hashtags) return '';
+    if (Array.isArray(n.hashtags)) return (n.hashtags as string[]).join(' ');
+    return Object.values(n.hashtags as Record<string, string[]>).flat().join(' ');
+  });
+  const [draftSlides, setDraftSlides] = useState(() => (n.carouselSlides || []).join('\n'));
+
   // Default blast ke platform LAIN dari platform item ini
   const itemPlat = item.platform?.toLowerCase() || '';
+  const fmt         = item.format?.toLowerCase() || '';
+  const isCarousel   = fmt === 'carousel';
+  const isSingleImg  = fmt === 'single image';
+  const isReelsVid   = fmt === 'reels' || fmt === 'video';
+
   const defaultBlast = itemPlat === 'instagram' ? 'tiktok'
                      : itemPlat === 'tiktok'    ? 'instagram'
                      : 'instagram,tiktok';
@@ -391,6 +522,45 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
     setSavingCaption(false);
   };
 
+  const handleSaveEdits = async () => {
+    if (!item._filepath) return;
+    setEditSaving(true);
+    setEditSaveMsg(null);
+    try {
+      const res = await fetch('/api/cmo/queue', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filepath: item._filepath,
+          format: draftFormat,
+          niche: draftNiche,
+          hook: draftHook,
+          cta: draftCta,
+          posting_time: draftPostingTime,
+          hashtags: draftHashtags,
+          slides: draftSlides,
+        }),
+      });
+      if (res.ok) {
+        setEditSaveMsg('✅ Tersimpan');
+        setEditMode(false);
+        onItemUpdated?.(item.id, {
+          format: draftFormat || item.format,
+          niche: draftNiche || item.niche,
+          hook: draftHook,
+          cta: draftCta,
+          posting_time: draftPostingTime || item.posting_time,
+        });
+      } else {
+        const d = await res.json();
+        setEditSaveMsg(`❌ ${d.error || 'Gagal menyimpan'}`);
+      }
+    } catch {
+      setEditSaveMsg('❌ Gagal menyimpan');
+    }
+    setEditSaving(false);
+  };
+
   return (
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 100, animation: 'fadeIn 0.2s ease', backdropFilter: 'blur(3px)' }} />
@@ -411,6 +581,11 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
             <Badge label={item.status} color={ss.color} bg={ss.bg} border={ss.border} />
             {item.pillar && <Badge label={item.pillar} color="#555" bg="#f5f5f5" />}
           </div>
+          {item.niche && (
+            <div style={{ background: '#f0f7ff', border: '1px solid #c5d9f5', borderRadius: 8, padding: '0.35rem 0.75rem', fontSize: '0.8rem', color: '#1565C0', fontWeight: 600, marginBottom: '0.4rem' }}>
+              🎯 {item.niche}
+            </div>
+          )}
           {item.topic    && <div style={{ fontSize: '0.88rem', color: '#333', fontWeight: 600, marginBottom: '0.35rem' }}>📌 {item.topic}</div>}
           <div style={{ fontSize: '0.75rem', color: '#bbb' }}>📅 {fmtDate(item.created_at)}</div>
           <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -422,12 +597,26 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
             )}
             {/* Secondary actions row */}
             <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button onClick={() => { navigator.clipboard.writeText(JSON.stringify(item, null, 2)); alert('JSON berhasil disalin!'); }} style={{ flex: 1, background: '#f8f9fa', color: '#555', border: '1px solid #e8eaed', borderRadius: 8, padding: '0.55rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>📋 Copy JSON</button>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(JSON.stringify(item, null, 2));
+                  setJsonCopied(true);
+                  setTimeout(() => setJsonCopied(false), 2500);
+                }}
+                style={{ flex: 1, background: jsonCopied ? '#e8f5e9' : '#f8f9fa', color: jsonCopied ? '#2E7D32' : '#555', border: `1px solid ${jsonCopied ? '#a5d6a7' : '#e8eaed'}`, borderRadius: 8, padding: '0.55rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', transition: 'background 0.2s, color 0.2s' }}
+              >
+                {jsonCopied ? '✅ Disalin!' : '📋 Copy JSON'}
+              </button>
               {item.status === 'pending' && (
                 <button onClick={() => onDelete(item.id)} style={{ flex: 1, background: '#fff5f5', color: '#C62828', border: '1px solid #ffcdd2', borderRadius: 8, padding: '0.55rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>🗑 Hapus</button>
               )}
               {(item.status === 'posted' || item.status === 'failed') && onRequeue && (
                 <button onClick={() => onRequeue(item.id)} style={{ flex: 1, background: '#f0f7ff', color: '#1565C0', border: '1px solid #bbdefb', borderRadius: 8, padding: '0.55rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>↩️ Antrian</button>
+              )}
+              {item._filepath && item.status !== 'posted' && (
+                <button onClick={() => { setEditMode(m => !m); setEditSaveMsg(null); }} style={{ flex: 1, background: editMode ? '#f3e5f5' : '#f8f9fa', color: editMode ? '#6A1B9A' : '#555', border: `1px solid ${editMode ? '#ce93d8' : '#e8eaed'}`, borderRadius: 8, padding: '0.55rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'var(--font-sans)', transition: 'background 0.2s, color 0.2s' }}>
+                  {editMode ? '✕ Tutup Edit' : '✏️ Edit'}
+                </button>
               )}
             </div>
             {/* Blast — compact single-line */}
@@ -456,6 +645,60 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
         {/* ── Panel body ── */}
         <div style={{ padding: '0 1.5rem 2.5rem', flex: 1 }}>
 
+          {/* ── Edit mode panel ── */}
+          {editMode && (
+            <div style={{ background: '#faf5ff', border: '1.5px solid #ce93d8', borderRadius: 12, padding: '1rem 1.25rem', margin: '1rem 0' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#6A1B9A', marginBottom: '0.85rem', letterSpacing: '-0.01em' }}>✏️ Edit Content</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Format</label>
+                  <select value={draftFormat} onChange={e => setDraftFormat(e.target.value)} style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.84rem', background: 'white', fontFamily: 'inherit' }}>
+                    <option value="">— Pilih —</option>
+                    <option value="reels">Reels</option>
+                    <option value="carousel">Carousel</option>
+                    <option value="single image">Single Image</option>
+                    <option value="video">Video</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Niche</label>
+                  <input value={draftNiche} onChange={e => setDraftNiche(e.target.value)} placeholder="Tips Keuangan" style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.84rem', background: 'white', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Hook</label>
+                  <textarea value={draftHook} onChange={e => setDraftHook(e.target.value)} rows={3} style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.84rem', background: 'white', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>CTA</label>
+                  <input value={draftCta} onChange={e => setDraftCta(e.target.value)} placeholder="Download Casha sekarang!" style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.84rem', background: 'white', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Waktu Posting</label>
+                  <input value={draftPostingTime} onChange={e => setDraftPostingTime(e.target.value)} placeholder="08:00" style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.84rem', background: 'white', fontFamily: 'inherit', boxSizing: 'border-box' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Hashtags (spasi / baris)</label>
+                  <textarea value={draftHashtags} onChange={e => setDraftHashtags(e.target.value)} rows={3} placeholder="#casha #tips #keuangan" style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.82rem', background: 'white', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
+                </div>
+                {(draftFormat === 'carousel' || fmt === 'carousel') && (
+                  <div>
+                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.25rem' }}>Slides (1 baris = 1 slide)</label>
+                    <textarea value={draftSlides} onChange={e => setDraftSlides(e.target.value)} rows={5} placeholder={'Slide 1 teks\nSlide 2 teks\nSlide 3 teks'} style={{ width: '100%', padding: '0.45rem 0.75rem', borderRadius: 8, border: '1.5px solid #ce93d8', fontSize: '0.82rem', background: 'white', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.25rem' }}>
+                  <button onClick={handleSaveEdits} disabled={editSaving} style={{ background: editSaving ? '#a5d6a7' : '#6A1B9A', color: 'white', border: 'none', borderRadius: 8, padding: '0.5rem 1.25rem', fontWeight: 700, fontSize: '0.82rem', cursor: editSaving ? 'not-allowed' : 'pointer', fontFamily: 'var(--font-sans)' }}>
+                    {editSaving ? '⏳ Menyimpan...' : '💾 Simpan Perubahan'}
+                  </button>
+                  <button onClick={() => { setEditMode(false); setEditSaveMsg(null); }} style={{ background: '#f5f5f5', color: '#555', border: '1px solid #e0e0e0', borderRadius: 8, padding: '0.5rem 0.85rem', fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer' }}>
+                    Batal
+                  </button>
+                  {editSaveMsg && <span style={{ fontSize: '0.8rem', color: editSaveMsg.startsWith('✅') ? '#2E7D32' : '#C62828' }}>{editSaveMsg}</span>}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Target Persona */}
           {n.persona && (
             <>
@@ -473,9 +716,28 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
           {/* Content */}
           <SectionTitle icon="✍️" title="Content" />
 
+          {/* Format banner */}
+          {isCarousel && (
+            <div style={{ background: '#fff8f0', border: '1.5px solid #FF6F00', borderRadius: 10, padding: '0.55rem 1rem', marginBottom: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <span style={{ fontSize: '1rem' }}>🎠</span>
+              <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#E65100' }}>Carousel Format</span>
+              {n.carouselSlides && n.carouselSlides.length > 0 && (
+                <span style={{ background: '#FF6F00', color: 'white', borderRadius: 999, padding: '0.1rem 0.55rem', fontSize: '0.72rem', fontWeight: 800 }}>{n.carouselSlides.length} slides</span>
+              )}
+            </div>
+          )}
+          {isSingleImg && (
+            <div style={{ background: '#f0f4ff', border: '1.5px solid #1565C0', borderRadius: 10, padding: '0.55rem 1rem', marginBottom: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <span style={{ fontSize: '1rem' }}>🖼</span>
+              <span style={{ fontWeight: 700, fontSize: '0.82rem', color: '#1565C0' }}>Single Image Format</span>
+            </div>
+          )}
+
           {n.hook && (
             <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.35rem' }}>🎣 Hook</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.35rem' }}>
+                {isCarousel ? '🎣 Cover Hook (Slide 1)' : '🎣 Hook'}
+              </div>
               <div style={{ background: '#fffbf0', borderLeft: '3px solid #FFA726', padding: '0.7rem 0.9rem', borderRadius: '0 8px 8px 0', fontSize: '0.88rem', lineHeight: 1.6, color: '#333', fontStyle: 'italic' }}>{n.hook}</div>
             </div>
           )}
@@ -484,6 +746,14 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
               <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.35rem' }}>👁 Hook Visual (0–3 detik)</div>
               <div style={{ background: '#f8f9fa', borderLeft: '3px solid #90A4AE', padding: '0.7rem 0.9rem', borderRadius: '0 8px 8px 0', fontSize: '0.84rem', lineHeight: 1.6, color: '#555' }}>{n.hookVisual}</div>
             </div>
+          )}
+
+          {/* Script for Reels / Video only */}
+          {n.script && n.script.length > 0 && (isReelsVid || (!isCarousel && !isSingleImg)) && (
+            <>
+              <SectionTitle icon="🎬" title={`Script Reels (${n.script.length} baris)`} />
+              <ScriptTimeline lines={n.script} />
+            </>
           )}
           {/* TikTok Inbox Banner */}
           {isInboxUploaded && (
@@ -503,7 +773,9 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
 
           {n.caption && (
             <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.35rem' }}>📝 Caption Reels</div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.35rem' }}>
+                {isCarousel ? '📝 Caption Carousel' : isSingleImg ? '📝 Caption' : '📝 Caption Reels'}
+              </div>
               {editCaption ? (
                 <div>
                   <textarea
@@ -539,7 +811,11 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
             <div style={{ marginBottom: '1rem' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#aaa', marginBottom: '0.4rem' }}>📣 CTA</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                {n.ctaPrimary   && <div style={{ background: '#2E7D32', color: 'white', borderRadius: 8, padding: '0.5rem 0.85rem', fontSize: '0.83rem', fontWeight: 600 }}>🚀 {n.ctaPrimary}</div>}
+                {n.ctaPrimary && (
+                  <div style={{ background: 'linear-gradient(135deg, #2E7D32, #388E3C)', color: 'white', borderRadius: 10, padding: '0.65rem 1rem', fontSize: '0.85rem', fontWeight: 700, letterSpacing: '-0.01em', boxShadow: '0 2px 8px rgba(46,125,50,0.2)' }}>
+                    🚀 {n.ctaPrimary}
+                  </div>
+                )}
                 {n.ctaSecondary && <div style={{ background: '#e8f5e9', color: '#2E7D32', borderRadius: 8, padding: '0.5rem 0.85rem', fontSize: '0.83rem', fontWeight: 600, border: '1px solid #c8e6c9' }}>🔖 {n.ctaSecondary}</div>}
               </div>
             </div>
@@ -602,15 +878,19 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
             </>
           )}
 
-          {/* Carousel Slides */}
-          {n.carouselSlides && n.carouselSlides.length > 0 && (
+          {/* Carousel Slides — only for carousel format */}
+          {n.carouselSlides && n.carouselSlides.length > 0 && isCarousel && (
             <>
-              <SectionTitle icon="🖼️" title="Carousel Slides" />
+              <SectionTitle icon="🎠" title={`Carousel Slides (${n.carouselSlides.length})`} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
                 {n.carouselSlides.map((slide: string, i: number) => (
                   <div key={i} style={{ background: '#fafafa', padding: '0.85rem 1rem', borderRadius: 10, fontSize: '0.85rem', color: '#333', border: '1px solid #f0f0f0', lineHeight: 1.5 }}>
                     <span style={{ fontWeight: 800, marginRight: '0.5rem', color: '#2E7D32', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Slide {i + 1}</span>
-                    <span style={{ fontWeight: 500 }}>{slide.replace(/^slide \d+:\s*/i, '')}</span>
+                    <span style={{ fontWeight: 500 }}>
+                      {typeof slide === 'string'
+                        ? slide.replace(/^slide \d+:\s*/i, '')
+                        : (slide == null ? '–' : JSON.stringify(slide))}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -675,6 +955,31 @@ function DetailPanel({ item, onClose, onPost, onDelete, posting, onCaptionSaved,
                     onMouseLeave={e => (e.currentTarget.style.textDecoration = 'none')}
                   >🔗 {r}</a>
                 ))}
+              </div>
+            </>
+          )}
+
+          {/* Strategy Ref */}
+          {n.strategyRef && (
+            <>
+              <SectionTitle icon="🧭" title="Strategy Context" />
+              <div style={{ background: '#f8fff9', border: '1px solid #c8e6c9', borderRadius: 12, padding: '0.85rem 1rem' }}>
+                {n.strategyRef.main_objective && (
+                  <div style={{ fontSize: '0.83rem', color: '#1B5E20', fontWeight: 600, marginBottom: '0.5rem', lineHeight: 1.4 }}>
+                    🎯 {n.strategyRef.main_objective}
+                  </div>
+                )}
+                {!!n.strategyRef.key_themes?.length && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBottom: '0.5rem' }}>
+                    {n.strategyRef.key_themes.map((t, i) => (
+                      <span key={i} style={{ background: '#e8f5e9', color: '#2E7D32', border: '1px solid #a5d6a7', borderRadius: 999, padding: '0.15rem 0.6rem', fontSize: '0.72rem', fontWeight: 600 }}>{t}</span>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {n.strategyRef.period    && <MetaChip label="Period"  value={n.strategyRef.period} />}
+                  {n.strategyRef.generated_at && <MetaChip label="Dibuat" value={n.strategyRef.generated_at} />}
+                </div>
               </div>
             </>
           )}
@@ -797,7 +1102,7 @@ function ConfirmPostModal({ item, onConfirm, onCancel, posting }: {
             <span style={{ background: platColor + '18', color: platColor, border: `1px solid ${platColor}40`, padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>
               {PLAT_ICON[item.platform?.toLowerCase()] || '📱'} {item.platform}
             </span>
-            {item.format && <span style={{ background: '#f3e5f5', color: '#6A1B9A', padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>{item.format}</span>}
+            {item.format && (() => { const fc = FMT_COLOR[item.format.toLowerCase()] || '#6A1B9A'; return <span style={{ background: fc + '22', color: fc, border: `1px solid ${fc}55`, padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>{item.format}</span>; })()}
             <span style={{ background: '#fff8e1', color: '#E65100', padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>ID: {item.id}</span>
           </div>
         </div>
@@ -1120,6 +1425,13 @@ function AnalyticsPage() {
           <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#bbb' }}>
             Data: <strong style={{ color: '#2E7D32' }}>Meta Graph API v19.0</strong> · Period: {data._period} · {fmtDate(data.fetched_at)}
           </div>
+
+          {/* ── Link to full analytics ── */}
+          <div style={{ textAlign: 'center', marginTop: '1rem' }}>
+            <a href="/analytics" target="_blank" rel="noopener" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'linear-gradient(135deg, #1565C0, #1976D2)', color: 'white', padding: '0.75rem 1.5rem', borderRadius: 10, textDecoration: 'none', fontWeight: 700, fontSize: '0.9rem', fontFamily: 'var(--font-sans)', boxShadow: '0 4px 12px rgba(21,101,192,0.25)' }}>
+              📊 Buka Full Analytics Dashboard →
+            </a>
+          </div>
         </div>
       )}
     </div>
@@ -1128,385 +1440,394 @@ function AnalyticsPage() {
 
 // ─── Strategy Page ────────────────────────────────────────────────────────────
 function StrategyPage() {
-  const [data,        setData]        = useState<{ strategy: Strategy | null; analytics: Analytics | null } | null>(null);
-  const [liveIG,      setLiveIG]      = useState<LiveIG | null>(null);
-  const [loading,     setLoading]     = useState(false);
-  const [generating,  setGenerating]  = useState(false);
-  const [cmdOut,      setCmdOut]      = useState('');
-  const [period,      setPeriod]      = useState('weekly');
-  const [focus,       setFocus]       = useState('');
-  const [showGenForm, setShowGenForm] = useState(false);
+  // ── State: Form Inputs ──
+  const [theme,           setTheme]           = useState('');
+  const [durationDays,    setDurationDays]    = useState(7);
+  const [charName,        setCharName]        = useState('John');
+  const [charIncome,      setCharIncome]      = useState(7000000);
+  const [charStatus,      setCharStatus]      = useState('pegawai kantoran');
+  const [charProblem,     setCharProblem]     = useState('gaji sering habis sebelum akhir bulan');
+  const [charGoal,        setCharGoal]        = useState('hidup aman, bayar cicilan, tetap jajan, dan mulai nabung');
+  const [features,        setFeatures]        = useState<string[]>(['Chat AI', 'Safe Spend Today', 'Liabilities', 'Budget Recommendation', 'What If', 'Dashboard']);
+  const [hookIdeas,       setHookIdeas]       = useState('');
+  const [contentFormat,   setContentFormat]   = useState('carousel');
+  const [notes,           setNotes]           = useState('');
 
-  const fetchStrategy = useCallback(async () => {
-    setLoading(true);
+  // ── State: Flow Control ──
+  const [generating,      setGenerating]      = useState(false);
+  const [applying,        setApplying]        = useState(false);
+  const [recommendation,  setRecommendation]  = useState<any>(null);
+  const [activeCampaign,  setActiveCampaign]  = useState<any>(null);
+  const [error,           setError]           = useState('');
+  const [successMsg,      setSuccessMsg]      = useState('');
+  const [showForm,        setShowForm]        = useState(false);
+
+  // ── All available Casha features ──
+  const ALL_FEATURES = ['Chat AI', 'Safe Spend Today', 'Liabilities', 'Budget Recommendation', 'What If', 'Dashboard', 'Widget', 'Goal Tracking'];
+
+  // ── Load active campaign from config on mount ──
+  const fetchActiveCampaign = useCallback(async () => {
     try {
-      const [stratRes, analyticsRes] = await Promise.all([
-        fetch('/api/cmo/strategy'),
-        fetch('/api/cmo/analytics?period=weekly'),
-      ]);
-      const d = await stratRes.json();
-      setData(d);
-      if (analyticsRes.ok) {
-        const live = await analyticsRes.json();
-        if (!live.error) setLiveIG(live as LiveIG);
-      }
+      const res = await fetch('/api/cmo/strategy');
+      const d = await res.json();
+      if (d.campaignSeries) setActiveCampaign(d.campaignSeries);
     } catch (e) { console.error(e); }
-    setLoading(false);
   }, []);
+  useEffect(() => { fetchActiveCampaign(); }, [fetchActiveCampaign]);
 
-  useEffect(() => { fetchStrategy(); }, [fetchStrategy]);
-
+  // ── Generate ──
   const handleGenerate = async () => {
-    setGenerating(true);
-    setCmdOut('');
+    if (!theme.trim()) { setError('Tema campaign wajib diisi'); return; }
+    setGenerating(true); setError(''); setRecommendation(null); setSuccessMsg('');
     try {
       const res = await fetch('/api/cmo/strategy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'generate', period, focus }),
+        body: JSON.stringify({
+          action: 'generate',
+          theme, duration_days: durationDays,
+          character_name: charName, character_income: charIncome,
+          character_status: charStatus, character_problem: charProblem,
+          character_goal: charGoal, features, hook_ideas: hookIdeas,
+          content_format: contentFormat, notes,
+        }),
       });
       const d = await res.json();
-      setCmdOut(d.stdout || d.error || '');
-      await fetchStrategy();
-    } catch (e: any) { setCmdOut(e.message); }
+      if (d.error) { setError(d.error); }
+      else { setRecommendation(d.recommendation); setShowForm(false); }
+    } catch (e: any) { setError(e.message); }
     setGenerating(false);
-    setShowGenForm(false);
   };
 
-  const s  = data?.strategy;
-  const an = data?.analytics;
-  // Use live Instagram data for analytics panel; fall back to stale snapshot
-  const igLive = liveIG;
-  const igMetrics = igLive
-    ? {
-        followers:       igLive.followers,
-        followers_gained: igLive.followers_gained,
-        likes:           igLive.likes,
-        comments:        igLive.comments,
-        saves:           igLive.saves ?? 0,
-        total_reach:     igLive.total_reach,
-        impressions:     igLive.impressions,
-        posts_count:     igLive.posts_count,
-        profile_visits:  igLive.profile_visits,
-        link_clicks:     igLive.link_clicks,
-        engagement_rate: igLive.engagement_rate,
-        _source:         (igLive as any)._source,
+  // ── Apply ──
+  const handleApply = async () => {
+    if (!recommendation) return;
+    setApplying(true); setError(''); setSuccessMsg('');
+    try {
+      const res = await fetch('/api/cmo/strategy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'apply', recommendation }),
+      });
+      const d = await res.json();
+      if (d.error) { setError(d.error); }
+      else {
+        setSuccessMsg(`Campaign "${recommendation.title}" berhasil di-apply ke config!`);
+        await fetchActiveCampaign();
       }
-    : an?.metrics?.instagram ?? null;
-  // TikTok: hanya tampilkan kalau sumbernya bukan simulasi
-  const ttRaw = an?.metrics?.tiktok ?? null;
-  const ttMetrics = (ttRaw && (ttRaw as any)._source && (ttRaw as any)._source !== 'simulated') ? ttRaw : null;
-
-  const PRIORITY_STYLE: Record<string, { bg: string; color: string }> = {
-    HIGH:   { bg: '#ffebee', color: '#C62828' },
-    MEDIUM: { bg: '#fff8e1', color: '#E65100' },
-    LOW:    { bg: '#e8f5e9', color: '#2E7D32' },
+    } catch (e: any) { setError(e.message); }
+    setApplying(false);
   };
+
+  // ── Feature toggle ──
+  const toggleFeature = (f: string) => {
+    setFeatures(prev => prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f]);
+  };
+
+  // ── Styles ──
+  const cardStyle: React.CSSProperties = { background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' };
+  const labelStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.83rem', fontWeight: 600, color: '#555' };
+  const inputStyle: React.CSSProperties = { padding: '0.6rem 0.85rem', borderRadius: 8, border: '1.5px solid #e0e0e0', fontSize: '0.85rem', fontFamily: 'var(--font-sans)', outline: 'none', transition: 'border 0.2s' };
+  const textareaStyle: React.CSSProperties = { ...inputStyle, minHeight: 70, resize: 'vertical' as const };
 
   return (
     <div>
-      {/* ── Strategy header ── */}
+      {/* ── Header ── */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <div>
-          <h2 style={{ fontFamily: 'var(--font-sans)', fontSize: '1.25rem', color: '#1a1a2e', marginBottom: '0.2rem' }}>📋 Marketing Strategy</h2>
-          {s?.generated_at && <div style={{ fontSize: '0.78rem', color: '#aaa' }}>Generated: {fmtDate(s.generated_at)}</div>}
+          <h2 style={{ fontFamily: 'var(--font-sans)', fontSize: '1.25rem', color: '#1a1a2e', marginBottom: '0.2rem' }}>🎯 Campaign Strategy</h2>
+          <div style={{ fontSize: '0.78rem', color: '#aaa' }}>Generate & apply campaign series untuk content generator</div>
         </div>
-        <div style={{ display: 'flex', gap: '0.65rem' }}>
-          {showGenForm ? (
-            <>
-              <select value={period} onChange={e => setPeriod(e.target.value)} style={{ width: 'auto' }}>
-                <option value="weekly">📅 Weekly</option>
-                <option value="monthly">📅 Monthly</option>
-                <option value="quarterly">📅 Quarterly</option>
-              </select>
-              <input type="text" placeholder="Focus (opsional)" value={focus} onChange={e => setFocus(e.target.value)} style={{ width: 200 }} />
-              <button onClick={handleGenerate} disabled={generating} style={{ background: generating ? '#a5d6a7' : '#2E7D32', color: 'white', border: 'none', borderRadius: 8, padding: '0.5rem 1rem', fontWeight: 700, fontSize: '0.85rem', cursor: generating ? 'not-allowed' : 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap' }}>
-                {generating ? '⏳ Generating...' : '✨ Generate'}
-              </button>
-              <button onClick={() => setShowGenForm(false)} style={{ background: '#f5f5f5', color: '#555', border: 'none', borderRadius: 8, padding: '0.5rem 0.85rem', cursor: 'pointer', fontSize: '0.85rem' }}>Batal</button>
-            </>
-          ) : (
-            <>
-              <button onClick={fetchStrategy} disabled={loading} style={{ background: 'white', color: '#555', border: '1.5px solid #e0e0e0', borderRadius: 8, padding: '0.5rem 1rem', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}>{loading ? '⟳' : '↺'} Refresh</button>
-              <button onClick={() => setShowGenForm(true)} style={{ background: '#2E7D32', color: 'white', border: 'none', borderRadius: 8, padding: '0.5rem 1.25rem', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>✨ Generate Baru</button>
-            </>
-          )}
-        </div>
+        <button onClick={() => { setShowForm(v => !v); setRecommendation(null); setError(''); setSuccessMsg(''); }} style={{ background: showForm ? '#f5f5f5' : '#2E7D32', color: showForm ? '#555' : 'white', border: 'none', borderRadius: 8, padding: '0.5rem 1.25rem', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
+          {showForm ? '✕ Tutup Form' : '✨ Buat Campaign Baru'}
+        </button>
       </div>
 
-      {loading && <div style={{ textAlign: 'center', padding: '5rem', color: '#bbb' }}>⏳ Memuat strategi...</div>}
+      {/* ── Error / Success ── */}
+      {error && <div style={{ background: '#ffebee', color: '#C62828', padding: '0.75rem 1rem', borderRadius: 10, fontSize: '0.85rem', marginBottom: '1rem', fontWeight: 500 }}>⚠️ {error}</div>}
+      {successMsg && <div style={{ background: '#e8f5e9', color: '#2E7D32', padding: '0.75rem 1rem', borderRadius: 10, fontSize: '0.85rem', marginBottom: '1rem', fontWeight: 600 }}>✅ {successMsg}</div>}
 
-      {!loading && !s && (
-        <div style={{ textAlign: 'center', padding: '5rem', color: '#ccc' }}>
-          <div style={{ fontSize: '3rem', marginBottom: '1rem', opacity: 0.4 }}>📋</div>
-          <div>Belum ada strategi. Klik "Generate Baru" untuk membuat.</div>
+      {/* ── Active Campaign Card ── */}
+      {activeCampaign && !showForm && !recommendation && (() => {
+        const key = activeCampaign.active;
+        const series = activeCampaign.series?.[key];
+        if (!series) return null;
+        const dayPlan = series.week_1_setup || {};
+        const dayEntries = Object.entries(dayPlan).sort(([a], [b]) => a.localeCompare(b));
+        return (
+          <div style={{ ...cardStyle, borderLeft: '4px solid #2E7D32', marginBottom: '1.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#2E7D32', marginBottom: '0.4rem' }}>📌 Campaign Aktif</div>
+                <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1a1a2e', fontFamily: 'var(--font-sans)' }}>{series.title}</div>
+              </div>
+              <span style={{ background: '#e8f5e9', color: '#2E7D32', padding: '0.25rem 0.75rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>● ACTIVE</span>
+            </div>
+
+            {/* Hooks */}
+            {series.hook_options?.length > 0 && (
+              <div style={{ marginBottom: '1rem' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', marginBottom: '0.4rem' }}>Hook Options</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                  {series.hook_options.map((h: string, i: number) => <div key={i} style={{ fontSize: '0.83rem', color: '#444', padding: '0.4rem 0.7rem', background: '#f5f5f5', borderRadius: 8 }}>🎣 {h}</div>)}
+                </div>
+              </div>
+            )}
+
+            {/* Character + Budget */}
+            {series.character && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+                <div style={{ background: '#f8f9fa', borderRadius: 10, padding: '0.85rem 1rem' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1565C0', textTransform: 'uppercase', marginBottom: '0.5rem' }}>Karakter</div>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1a1a2e', marginBottom: '0.2rem' }}>{series.character.name}</div>
+                  <div style={{ fontSize: '0.78rem', color: '#666' }}>Rp{(series.character.income || 0).toLocaleString('id-ID')}/bulan · {series.character.status}</div>
+                  <div style={{ fontSize: '0.78rem', color: '#888', marginTop: '0.3rem' }}>💬 {series.character.problem}</div>
+                </div>
+                {series.budget_simulation && (
+                  <div style={{ background: '#f8f9fa', borderRadius: 10, padding: '0.85rem 1rem' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#E65100', textTransform: 'uppercase', marginBottom: '0.5rem' }}>Budget Simulation</div>
+                    {Object.entries(series.budget_simulation).filter(([k]) => k !== 'total').map(([k, v]) => (
+                      <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#555', padding: '0.15rem 0' }}>
+                        <span>{k.replace(/_/g, ' ')}</span>
+                        <span style={{ fontWeight: 600 }}>Rp{(v as number).toLocaleString('id-ID')}</span>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: '#1a1a2e', fontWeight: 700, paddingTop: '0.4rem', borderTop: '1px solid #e0e0e0', marginTop: '0.3rem' }}>
+                      <span>Total</span>
+                      <span>Rp{(series.budget_simulation.total || 0).toLocaleString('id-ID')}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Day Plan */}
+            {dayEntries.length > 0 && (
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', marginBottom: '0.5rem' }}>📅 Day Plan</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  {dayEntries.map(([day, desc], i) => (
+                    <div key={day} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', padding: '0.5rem 0.75rem', background: i % 2 === 0 ? '#fafafa' : 'white', borderRadius: 8 }}>
+                      <span style={{ background: '#2E7D32', color: 'white', fontSize: '0.68rem', fontWeight: 800, padding: '0.2rem 0.5rem', borderRadius: 6, whiteSpace: 'nowrap' }}>{day.replace('_', ' ').toUpperCase()}</span>
+                      <span style={{ fontSize: '0.82rem', color: '#444', lineHeight: 1.5 }}>{desc as string}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Features */}
+            {series.casha_features_map?.length > 0 && (
+              <div style={{ marginTop: '1rem' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#888', textTransform: 'uppercase', marginBottom: '0.4rem' }}>Fitur Casha</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  {series.casha_features_map.map((f: string, i: number) => <span key={i} style={{ background: '#e8f5e9', color: '#2E7D32', padding: '0.25rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 500 }}>{f}</span>)}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ── Form Campaign Builder ── */}
+      {showForm && (
+        <div style={{ ...cardStyle, marginBottom: '1.5rem', border: '2px solid #a5d6a7' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#1b5e20', marginBottom: '1.25rem', fontFamily: 'var(--font-sans)' }}>🎬 Campaign Builder</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            {/* Tema */}
+            <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+              Tema Campaign <span style={{ color: '#C62828', fontWeight: 400, fontSize: '0.75rem' }}>*wajib</span>
+              <input type="text" placeholder="cth: Hidup dengan Gaji 7 Juta" value={theme} onChange={e => setTheme(e.target.value)} style={inputStyle} />
+            </label>
+
+            {/* Durasi */}
+            <label style={labelStyle}>
+              Durasi
+              <select value={durationDays} onChange={e => setDurationDays(Number(e.target.value))} style={inputStyle}>
+                <option value={7}>7 Hari</option>
+                <option value={14}>14 Hari</option>
+                <option value={30}>30 Hari</option>
+              </select>
+            </label>
+
+            {/* Format */}
+            <label style={labelStyle}>
+              Format Konten
+              <select value={contentFormat} onChange={e => setContentFormat(e.target.value)} style={inputStyle}>
+                <option value="carousel">🖼 Carousel</option>
+                <option value="reels">🎬 Reels / Video</option>
+                <option value="mixed">🔄 Mixed</option>
+              </select>
+            </label>
+
+            {/* Character */}
+            <label style={labelStyle}>
+              Nama Karakter
+              <input type="text" value={charName} onChange={e => setCharName(e.target.value)} style={inputStyle} />
+            </label>
+            <label style={labelStyle}>
+              Income / bulan (Rp)
+              <input type="number" value={charIncome} onChange={e => setCharIncome(Number(e.target.value))} style={inputStyle} />
+            </label>
+            <label style={labelStyle}>
+              Status
+              <input type="text" value={charStatus} onChange={e => setCharStatus(e.target.value)} style={inputStyle} placeholder="pegawai kantoran / freelancer / mahasiswa" />
+            </label>
+            <label style={labelStyle}>
+              Problem Utama
+              <input type="text" value={charProblem} onChange={e => setCharProblem(e.target.value)} style={inputStyle} />
+            </label>
+            <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+              Goal Karakter
+              <input type="text" value={charGoal} onChange={e => setCharGoal(e.target.value)} style={inputStyle} />
+            </label>
+
+            {/* Features */}
+            <div style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+              <span>Fitur Casha yang Di-highlight</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.25rem' }}>
+                {ALL_FEATURES.map(f => (
+                  <button key={f} type="button" onClick={() => toggleFeature(f)} style={{ background: features.includes(f) ? '#e8f5e9' : '#f5f5f5', color: features.includes(f) ? '#2E7D32' : '#888', border: `1.5px solid ${features.includes(f) ? '#a5d6a7' : '#e0e0e0'}`, borderRadius: 999, padding: '0.3rem 0.75rem', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s' }}>
+                    {features.includes(f) ? '✓ ' : ''}{f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Hook Ideas */}
+            <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+              Ide Hook <span style={{ fontWeight: 400, color: '#bbb', fontSize: '0.75rem' }}>(opsional — kosongkan biar AI suggest)</span>
+              <textarea placeholder="cth: Gaji 7 Juta, Bisa Nabung Nggak?&#10;Eksperimen: Apakah Gaji 7 Juta Cukup?" value={hookIdeas} onChange={e => setHookIdeas(e.target.value)} style={textareaStyle} />
+            </label>
+
+            {/* Notes */}
+            <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+              Catatan Tambahan <span style={{ fontWeight: 400, color: '#bbb', fontSize: '0.75rem' }}>(opsional)</span>
+              <textarea placeholder="cth: Mulai 7 hari dulu untuk validasi, kalau perform lanjut 30 hari" value={notes} onChange={e => setNotes(e.target.value)} style={textareaStyle} />
+            </label>
+          </div>
+
+          {/* Generate Button */}
+          <button onClick={handleGenerate} disabled={generating} style={{ marginTop: '1.25rem', width: '100%', background: generating ? '#a5d6a7' : 'linear-gradient(135deg, #2E7D32, #4CAF50)', color: 'white', border: 'none', borderRadius: 10, padding: '0.9rem', fontWeight: 700, fontSize: '0.95rem', cursor: generating ? 'not-allowed' : 'pointer', fontFamily: 'var(--font-sans)', boxShadow: generating ? 'none' : '0 4px 14px rgba(46,125,50,0.35)' }}>
+            {generating ? '⏳ AI sedang generate rekomendasi...' : '✨ Generate Rekomendasi Campaign'}
+          </button>
         </div>
       )}
 
-      {s && (
+      {/* ── Recommendation Result ── */}
+      {recommendation && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-
-          {/* ── Executive summary ── */}
-          <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderLeft: '4px solid #2E7D32' }}>
-            <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#2E7D32', marginBottom: '0.75rem' }}>📌 Executive Summary</div>
-            <p style={{ margin: 0, fontSize: '0.9rem', color: '#444', lineHeight: 1.7 }}>{s.executive_summary}</p>
-            {s.main_objective && (
-              <div style={{ marginTop: '0.85rem', background: '#f0f7ff', borderRadius: 8, padding: '0.65rem 0.9rem', fontSize: '0.85rem', color: '#1565C0', fontWeight: 500 }}>
-                🎯 <strong>Objective:</strong> {s.main_objective}
+          {/* Title + Hooks */}
+          <div style={{ ...cardStyle, borderLeft: '4px solid #9C27B0' }}>
+            <div style={{ fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9C27B0', marginBottom: '0.6rem' }}>✨ Rekomendasi AI</div>
+            <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#1a1a2e', fontFamily: 'var(--font-sans)', marginBottom: '0.75rem' }}>{recommendation.title}</div>
+            {recommendation.hook_options?.length > 0 && (
+              <div style={{ marginBottom: '0.75rem' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#888', marginBottom: '0.35rem' }}>HOOK OPTIONS</div>
+                {recommendation.hook_options.map((h: string, i: number) => (
+                  <div key={i} style={{ fontSize: '0.83rem', color: '#444', padding: '0.35rem 0.7rem', background: '#f3e5f5', borderRadius: 8, marginBottom: '0.25rem' }}>🎣 {h}</div>
+                ))}
               </div>
             )}
-            {s.key_themes?.length && (
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                {s.key_themes.map((t, i) => <span key={i} style={{ background: '#e8f5e9', color: '#2E7D32', padding: '0.25rem 0.7rem', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600 }}>{t}</span>)}
-              </div>
-            )}
+            {recommendation.strategy_note && <div style={{ fontSize: '0.8rem', color: '#666', fontStyle: 'italic', background: '#fff8e1', padding: '0.6rem 0.85rem', borderRadius: 8 }}>💡 {recommendation.strategy_note}</div>}
           </div>
 
-          {/* ── Analytics + KPI targets ── */}
+          {/* Character + Budget */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-            {/* Analytics */}
-            {(igMetrics || ttMetrics) && (
-              <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1565C0' }}>📊 Analytics (weekly)</div>
-                  {(igMetrics as any)?._source === 'graph_api'
-                    ? <span style={{ background: '#e8f5e9', color: '#2E7D32', fontSize: '0.67rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: 999, letterSpacing: '0.06em' }}>● LIVE</span>
-                    : <span style={{ background: '#fff8e1', color: '#E65100', fontSize: '0.67rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: 999, letterSpacing: '0.06em' }}>SNAPSHOT</span>
-                  }
-                </div>
-                {igMetrics && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.65rem 0', borderBottom: '1px solid #f5f5f5' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                      <span style={{ color: PLAT_COLOR['instagram'], fontSize: '1rem' }}>📸</span>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.82rem' }}>instagram</div>
-                        <div style={{ fontSize: '0.72rem', color: '#aaa' }}>{igMetrics.followers?.toLocaleString('id-ID')} followers</div>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#1a1a2e', fontFamily: 'var(--font-sans)' }}>{igMetrics.likes?.toLocaleString('id-ID')}</div>
-                      <div style={{ fontSize: '0.7rem', color: '#aaa' }}>Likes</div>
-                    </div>
-                  </div>
-                )}
-                {ttMetrics && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.65rem 0', borderBottom: '1px solid #f5f5f5' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                      <span style={{ color: PLAT_COLOR['tiktok'], fontSize: '1rem' }}>🎵</span>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.82rem' }}>tiktok</div>
-                        <div style={{ fontSize: '0.72rem', color: '#aaa' }}>{ttMetrics.followers?.toLocaleString('id-ID')} followers</div>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#1a1a2e', fontFamily: 'var(--font-sans)' }}>{ttMetrics.total_views?.toLocaleString('id-ID')}</div>
-                      <div style={{ fontSize: '0.7rem', color: '#aaa' }}>Views</div>
-                    </div>
-                  </div>
-                )}
-                {igMetrics && (
-                  <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ background: '#e8f5e9', color: '#2E7D32', fontSize: '0.72rem', padding: '0.2rem 0.6rem', borderRadius: 999 }}>ER {igMetrics.engagement_rate}%</span>
-                    <span style={{ background: '#e1f5fe', color: '#0277BD', fontSize: '0.72rem', padding: '0.2rem 0.6rem', borderRadius: 999 }}>+{igMetrics.followers_gained} followers</span>
-                    <span style={{ background: '#f3e5f5', color: '#6A1B9A', fontSize: '0.72rem', padding: '0.2rem 0.6rem', borderRadius: 999 }}>{igMetrics.total_reach?.toLocaleString('id-ID')} reach</span>
-                  </div>
-                )}
+            {recommendation.character && (
+              <div style={cardStyle}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1565C0', textTransform: 'uppercase', marginBottom: '0.6rem' }}>👤 Karakter</div>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.3rem' }}>{recommendation.character.name}</div>
+                <div style={{ fontSize: '0.82rem', color: '#555' }}>Rp{(recommendation.character.income || 0).toLocaleString('id-ID')}/bulan</div>
+                <div style={{ fontSize: '0.82rem', color: '#555' }}>{recommendation.character.status}</div>
+                <div style={{ fontSize: '0.8rem', color: '#888', marginTop: '0.4rem' }}>Problem: {recommendation.character.problem}</div>
+                <div style={{ fontSize: '0.8rem', color: '#888' }}>Goal: {recommendation.character.goal}</div>
               </div>
             )}
-
-            {/* KPI Targets – hanya tampil jika ada data real IG untuk dibandingkan */}
-            {igMetrics && s.kpi_targets && (() => {
-              // Map KPI keys ke nilai aktual dari IG API
-              const realMap: Record<string, { value: string; label: string; color: string }> = {
-                follower_growth:        { value: `+${igMetrics.followers_gained?.toLocaleString('id-ID') ?? 0}`, label: 'Aktual', color: '#1565C0' },
-                engagement_rate:        { value: `${igMetrics.engagement_rate ?? 0}%`,                           label: 'Aktual', color: igMetrics.engagement_rate >= 3.5 ? '#2E7D32' : '#E65100' },
-                reach_per_post:         { value: igMetrics.posts_count ? `${Math.round((igMetrics.total_reach ?? 0) / igMetrics.posts_count).toLocaleString('id-ID')}` : '–', label: 'Aktual avg/post', color: '#1565C0' },
-                profile_visits:         { value: (igMetrics.profile_visits ?? 0).toLocaleString('id-ID'),        label: 'Aktual', color: '#6A1B9A' },
-                link_clicks:            { value: (igMetrics.link_clicks ?? 0).toLocaleString('id-ID'),           label: 'Aktual', color: '#6A1B9A' },
-                app_install_attribution:{ value: '–',                                                            label: 'Tidak tersedia di API', color: '#bbb' },
-              };
-              const entries = Object.entries(s.kpi_targets).filter(([k]) => realMap[k] || true);
-              return (
-                <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#6A1B9A' }}>🎯 KPI Targets vs Aktual</div>
-                    <span style={{ background: '#e8f5e9', color: '#2E7D32', fontSize: '0.67rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: 999, letterSpacing: '0.06em' }}>● LIVE</span>
+            {recommendation.budget_simulation && (
+              <div style={cardStyle}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#E65100', textTransform: 'uppercase', marginBottom: '0.6rem' }}>💰 Budget Simulation</div>
+                {Object.entries(recommendation.budget_simulation).filter(([k]) => k !== 'total').map(([k, v]) => (
+                  <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#555', padding: '0.2rem 0' }}>
+                    <span style={{ textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</span>
+                    <span style={{ fontWeight: 600 }}>Rp{(v as number).toLocaleString('id-ID')}</span>
                   </div>
-                  {/* Header kolom */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.5rem', padding: '0.3rem 0', marginBottom: '0.25rem' }}>
-                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Metrik</span>
-                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right', minWidth: 70 }}>Target AI</span>
-                    <span style={{ fontSize: '0.68rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right', minWidth: 80 }}>Aktual</span>
-                  </div>
-                  {entries.map(([k, v]) => {
-                    const real = realMap[k as keyof typeof realMap];
-                    const isNA = real?.value === '–';
-                    // Skip app_install_attribution karena tidak ada data real
-                    if (k === 'app_install_attribution') return null;
-                    return (
-                      <div key={k} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.5rem', alignItems: 'center', padding: '0.55rem 0', borderBottom: '1px solid #f5f5f5' }}>
-                        <span style={{ fontSize: '0.82rem', color: '#555', textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}</span>
-                        <span style={{ fontWeight: 500, fontSize: '0.8rem', color: '#9C27B0', fontFamily: 'var(--font-sans)', textAlign: 'right', minWidth: 70, background: '#f3e5f5', padding: '0.15rem 0.5rem', borderRadius: 6 }}>{v as string}</span>
-                        <span style={{ fontWeight: 700, fontSize: '0.82rem', color: isNA ? '#ccc' : real?.color, fontFamily: 'var(--font-sans)', textAlign: 'right', minWidth: 80, background: isNA ? '#fafafa' : (real?.color + '12'), padding: '0.15rem 0.5rem', borderRadius: 6 }}>
-                          {real?.value ?? '–'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <div style={{ marginTop: '0.75rem', fontSize: '0.72rem', color: '#bbb', fontStyle: 'italic' }}>
-                    Target = proyeksi AI · Aktual = data real Instagram API
-                  </div>
+                ))}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 700, paddingTop: '0.5rem', borderTop: '1px solid #e0e0e0', marginTop: '0.4rem' }}>
+                  <span>Total</span>
+                  <span>Rp{(recommendation.budget_simulation.total || 0).toLocaleString('id-ID')}</span>
                 </div>
-              );
-            })()}
+              </div>
+            )}
           </div>
 
-          {/* ── Content plan ── */}
-          {s.weekly_content_plan?.length && (
-            <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#E65100', marginBottom: '1rem' }}>📅 Content Plan</div>
-              {s.weekly_content_plan.map((w, i) => (
-                <div key={i} style={{ background: '#fafafa', borderRadius: 10, padding: '1rem 1.25rem', marginBottom: '0.75rem', border: '1px solid #f0f0f0' }}>
-                  {w.week_label && <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: '0.5rem', color: '#1a1a2e' }}>{w.week_label}</div>}
-                  {w.focus      && <div style={{ fontSize: '0.82rem', color: '#555', marginBottom: '0.65rem', lineHeight: 1.5 }}>{w.focus}</div>}
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-                    {w.instagram_posts && <span style={{ background: '#E1306C18', color: '#E1306C', padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>📸 {w.instagram_posts} posts</span>}
-                    {w.tiktok_videos   && <span style={{ background: '#EE1D5218', color: '#EE1D52', padding: '0.2rem 0.65rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700 }}>🎵 {w.tiktok_videos} videos</span>}
+          {/* Day Plan */}
+          {recommendation.day_plan && (
+            <div style={cardStyle}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2E7D32', textTransform: 'uppercase', marginBottom: '0.75rem' }}>📅 Day Plan ({Object.keys(recommendation.day_plan).length} hari)</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                {Object.entries(recommendation.day_plan).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([day, desc], i) => (
+                  <div key={day} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', padding: '0.55rem 0.85rem', background: i % 2 === 0 ? '#f8f9fa' : 'white', borderRadius: 8 }}>
+                    <span style={{ background: '#2E7D32', color: 'white', fontSize: '0.68rem', fontWeight: 800, padding: '0.2rem 0.55rem', borderRadius: 6, whiteSpace: 'nowrap' }}>{day.replace('_', ' ').toUpperCase()}</span>
+                    <span style={{ fontSize: '0.83rem', color: '#444', lineHeight: 1.5 }}>{desc as string}</span>
                   </div>
-                  {w.campaign_idea && <div style={{ background: '#f0f7ff', borderRadius: 8, padding: '0.5rem 0.75rem', fontSize: '0.8rem', color: '#1565C0', fontWeight: 500 }}>💡 {w.campaign_idea}</div>}
-                  {w.key_message   && <div style={{ fontSize: '0.79rem', color: '#777', marginTop: '0.45rem', fontStyle: 'italic' }}>💬 {w.key_message}</div>}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* ── Content ideas ── */}
-          {!!s.content_ideas?.length && (
-            <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9C27B0', marginBottom: '1rem' }}>💡 Content Ideas ({s.content_ideas.length})</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
-                {s.content_ideas.map((idea, i) => {
-                  const pC = PLAT_COLOR[idea.platform?.toLowerCase()] || '#555';
-                  const fC = FMT_COLOR[idea.format?.toLowerCase()] || '#555';
-                  return (
-                    <div key={i} style={{ border: '1px solid #f0f0f0', borderRadius: 10, padding: '0.85rem 1rem', background: '#fafafa', borderTop: `3px solid ${pC}` }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.5rem' }}>
-                        <span style={{ background: pC + '18', color: pC, padding: '0.15rem 0.5rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700 }}>{PLAT_ICON[idea.platform?.toLowerCase()] || '📱'} {idea.platform}</span>
-                        <span style={{ background: fC + '18', color: fC, padding: '0.15rem 0.5rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700 }}>{idea.format}</span>
-                      </div>
-                      {idea.pillar && <div style={{ fontSize: '0.67rem', color: '#bbb', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>{idea.pillar}</div>}
-                      <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1a1a2e', marginBottom: '0.4rem', lineHeight: 1.4 }}>{idea.title}</div>
-                      {idea.hook && <div style={{ fontSize: '0.78rem', color: '#666', fontStyle: 'italic', lineHeight: 1.5 }}>🎣 {idea.hook}</div>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* ── Hashtag strategy ── */}
-          {s.hashtag_strategy && (
-            <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#2E7D32', marginBottom: '1rem' }}>🏷 Hashtag Strategy</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-                {[{ k: 'primary' as const, label: 'Primary', color: '#2E7D32', bg: '#e8f5e9' }, { k: 'secondary' as const, label: 'Secondary', color: '#0277BD', bg: '#e1f5fe' }, { k: 'trending_suggestions' as const, label: 'Trending', color: '#E65100', bg: '#fff3e0' }].map(g => (
-                  s.hashtag_strategy?.[g.k]?.length ? (
-                    <div key={g.k}>
-                      <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: g.color, marginBottom: '0.5rem' }}>{g.label}</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                        {s.hashtag_strategy[g.k]!.map((t, i) => <span key={i} style={{ background: g.bg, color: g.color, padding: '0.2rem 0.6rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 500 }}>{t}</span>)}
-                      </div>
-                    </div>
-                  ) : null
                 ))}
               </div>
             </div>
           )}
 
-          {/* ── Action items ── */}
-          {!!s.action_items?.length && (
-            <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#C62828', marginBottom: '1rem' }}>✅ Action Items</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                {s.action_items.map((a, i) => {
-                  const ps = PRIORITY_STYLE[a.priority] || { bg: '#f5f5f5', color: '#555' };
-                  return (
-                    <div key={i} style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', padding: '0.75rem 1rem', background: '#fafafa', borderRadius: 10, border: '1px solid #f0f0f0' }}>
-                      <span style={{ background: ps.bg, color: ps.color, padding: '0.15rem 0.5rem', borderRadius: 4, fontSize: '0.68rem', fontWeight: 800, whiteSpace: 'nowrap', marginTop: '0.1rem' }}>{a.priority}</span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#333', marginBottom: '0.2rem' }}>{a.task}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#aaa' }}>📅 {a.deadline}{a.owner ? ` · 👤 ${a.owner}` : ''}</div>
-                      </div>
-                    </div>
-                  );
-                })}
+          {/* Content Structure */}
+          {recommendation.content_structure?.length > 0 && (
+            <div style={cardStyle}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#6A1B9A', textTransform: 'uppercase', marginBottom: '0.6rem' }}>🎬 Struktur Konten per Episode</div>
+              {recommendation.content_structure.map((s: string, i: number) => (
+                <div key={i} style={{ fontSize: '0.83rem', color: '#444', padding: '0.3rem 0', borderBottom: '1px solid #f5f5f5' }}>{i + 1}. {s}</div>
+              ))}
+            </div>
+          )}
+
+          {/* Example Scripts */}
+          {recommendation.example_scripts?.length > 0 && (
+            <div style={cardStyle}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#00897B', textTransform: 'uppercase', marginBottom: '0.75rem' }}>📝 Contoh Script ({recommendation.example_scripts.length})</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {recommendation.example_scripts.map((ex: any, i: number) => (
+                  <div key={i} style={{ background: '#f8f9fa', borderRadius: 10, padding: '1rem 1.25rem', border: '1px solid #e8e8e8' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1a1a2e', marginBottom: '0.5rem' }}>Day {ex.day} — {ex.title}</div>
+                    <div style={{ fontSize: '0.82rem', color: '#555', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{ex.script}</div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* ── Growth Roadmap ── */}
-          {(s as any).growth_roadmap && (() => {
-            const r = (s as any).growth_roadmap;
-            return (
-              <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderLeft: '4px solid #00897B' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#00897B', marginBottom: '1rem' }}>🚀 Growth Roadmap</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
-                  {r.current_state && (
-                    <div style={{ background: '#e0f2f1', borderRadius: 8, padding: '0.75rem 1rem' }}>
-                      <div style={{ fontSize: '0.67rem', fontWeight: 700, color: '#00897B', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.3rem' }}>Kondisi Saat Ini</div>
-                      <div style={{ fontSize: '0.82rem', color: '#333' }}>{r.current_state}</div>
-                    </div>
-                  )}
-                  {r.bottleneck && (
-                    <div style={{ background: '#ffebee', borderRadius: 8, padding: '0.75rem 1rem' }}>
-                      <div style={{ fontSize: '0.67rem', fontWeight: 700, color: '#C62828', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.3rem' }}>Bottleneck</div>
-                      <div style={{ fontSize: '0.82rem', color: '#333' }}>{r.bottleneck}</div>
-                    </div>
-                  )}
-                  {r.primary_lever && (
-                    <div style={{ background: '#e8f5e9', borderRadius: 8, padding: '0.75rem 1rem', gridColumn: '1 / -1' }}>
-                      <div style={{ fontSize: '0.67rem', fontWeight: 700, color: '#2E7D32', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.3rem' }}>Primary Lever</div>
-                      <div style={{ fontSize: '0.85rem', color: '#1a1a2e', fontWeight: 600 }}>{r.primary_lever}</div>
-                    </div>
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                  {[['Minggu 1', r.milestone_week_1, '#1565C0'], ['Minggu 2', r.milestone_week_2, '#6A1B9A'], ['Akhir Bulan', r.milestone_week_4, '#00897B']].filter(([,v]) => v).map(([label, val, color]) => (
-                    <div key={label as string} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.55rem 0.85rem', background: '#fafafa', borderRadius: 8, border: '1px solid #f0f0f0' }}>
-                      <span style={{ background: (color as string) + '18', color: color as string, fontSize: '0.68rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: 4, whiteSpace: 'nowrap' }}>{label as string}</span>
-                      <span style={{ fontSize: '0.82rem', color: '#444' }}>{val as string}</span>
-                    </div>
-                  ))}
-                </div>
+          {/* Features Map */}
+          {recommendation.casha_features_map?.length > 0 && (
+            <div style={cardStyle}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1565C0', textTransform: 'uppercase', marginBottom: '0.5rem' }}>🔧 Fitur Casha</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {recommendation.casha_features_map.map((f: string, i: number) => <span key={i} style={{ background: '#e3f2fd', color: '#1565C0', padding: '0.3rem 0.7rem', borderRadius: 999, fontSize: '0.78rem', fontWeight: 500 }}>{f}</span>)}
               </div>
-            );
-          })()}
-
-          {/* ── Competitor + CMO notes ── */}
-          {(s.competitor_insights || s.cmo_notes) && (
-            <div style={{ display: 'grid', gridTemplateColumns: s.competitor_insights && s.cmo_notes ? '1fr 1fr' : '1fr', gap: '1.25rem' }}>
-              {s.competitor_insights && (
-                <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderLeft: '4px solid #F57C00' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#F57C00', marginBottom: '0.65rem' }}>🔍 Competitor Insights</div>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: '#555', lineHeight: 1.65 }}>{s.competitor_insights}</p>
-                </div>
-              )}
-              {s.cmo_notes && (
-                <div style={{ background: 'white', borderRadius: 14, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.06)', borderLeft: '4px solid #1565C0' }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1565C0', marginBottom: '0.65rem' }}>📝 CMO Notes</div>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: '#555', lineHeight: 1.65 }}>{s.cmo_notes}</p>
-                </div>
-              )}
             </div>
           )}
+
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button onClick={handleApply} disabled={applying} style={{ flex: 1, background: applying ? '#a5d6a7' : 'linear-gradient(135deg, #2E7D32, #4CAF50)', color: 'white', border: 'none', borderRadius: 10, padding: '0.85rem', fontWeight: 700, fontSize: '0.95rem', cursor: applying ? 'not-allowed' : 'pointer', fontFamily: 'var(--font-sans)', boxShadow: '0 4px 14px rgba(46,125,50,0.3)' }}>
+              {applying ? '⏳ Applying...' : '✅ Apply Rekomendasi ke Config'}
+            </button>
+            <button onClick={() => { setRecommendation(null); setShowForm(true); }} style={{ background: '#f5f5f5', color: '#555', border: '1.5px solid #e0e0e0', borderRadius: 10, padding: '0.85rem 1.5rem', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}>
+              🔄 Regenerate
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Terminal output */}
-      {cmdOut && (
-        <div style={{ marginTop: '1.5rem', background: '#0d1117', borderRadius: 12, padding: '1.25rem 1.5rem', color: '#c9d1d9', fontFamily: 'monospace', fontSize: '0.8rem', whiteSpace: 'pre-wrap', maxHeight: 240, overflowY: 'auto' }}>
-          <div style={{ color: '#3fb950', fontWeight: 700, marginBottom: '0.6rem' }}>▶ Output</div>
-          {cmdOut}
+      {/* ── Empty state ── */}
+      {!activeCampaign && !showForm && !recommendation && (
+        <div style={{ textAlign: 'center', padding: '5rem', color: '#ccc' }}>
+          <div style={{ fontSize: '3rem', marginBottom: '1rem', opacity: 0.4 }}>🎯</div>
+          <div>Belum ada campaign aktif. Klik "Buat Campaign Baru" untuk mulai.</div>
         </div>
       )}
     </div>
@@ -1540,8 +1861,9 @@ function GenerateModal({ onClose, onSubmit, loading }: { onClose: () => void; on
             Format
             <select value={format} onChange={e => setFormat(e.target.value)}>
               <option value="auto">🤖 Auto (AI memilih)</option>
-              <option value="video">🎬 Reels / Video</option>
-              <option value="image">🖼 Carousel / Image</option>
+              <option value="Reels">🎬 Reels / Video</option>
+              <option value="Carousel">🖪 Carousel</option>
+              <option value="Single">🖼 Single Image</option>
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.83rem', fontWeight: 600, color: '#555' }}>
@@ -1837,6 +2159,9 @@ export default function Dashboard() {
       {selected     && <DetailPanel item={selected} onClose={() => setSelected(null)} onPost={handlePost} onDelete={handleDelete} posting={posting} onBlast={handleBlast} onRequeue={handleRequeue} onCaptionSaved={(id, newCaption) => {
         setQueue(prev => prev.map(q => q.id === id ? { ...q, caption: newCaption, caption_reels: newCaption } : q));
         setSelected(prev => prev && prev.id === id ? { ...prev, caption: newCaption, caption_reels: newCaption } : prev);
+      }} onItemUpdated={(id, patch) => {
+        setQueue(prev => prev.map(q => q.id === id ? { ...q, ...patch } : q));
+        setSelected(prev => prev && prev.id === id ? { ...prev, ...patch } : prev);
       }} />}
       {confirmItem  && <ConfirmPostModal item={confirmItem} onConfirm={handleConfirmPost} onCancel={() => setConfirmItem(null)} posting={posting} />}
     </div>

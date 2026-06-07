@@ -233,11 +233,11 @@ class InstagramPoster:
             # Upload ke imgbb untuk mendapatkan public URL
             try:
                 from utils.image_uploader import upload_images
-                console.print(f"[dim]☁️  Mengupload {len(local_paths)} gambar ke imgbb...[/dim]")
+                console.print(f"[dim]☁️  Mengupload {len(local_paths)} gambar...[/dim]")
                 public_urls = upload_images(local_paths)
-                logger.info(f"Local paths → imgbb URLs: {public_urls}")
+                logger.info(f"Local paths → public URLs: {public_urls}")
             except Exception as e:
-                logger.warning(f"imgbb upload gagal ({e}) – fallback ke placeholder")
+                logger.warning(f"Image upload gagal ({e}) – fallback ke placeholder")
                 public_urls = []
         elif image_paths:
             public_urls = [p for p in image_paths if p.startswith("http")]
@@ -251,7 +251,14 @@ class InstagramPoster:
         publish_url = f"https://graph.facebook.com/v19.0/{self.ig_user_id}/media_publish"
 
         try:
-            is_carousel = len(public_urls) > 1
+            is_carousel = (fmt == "carousel") or len(public_urls) > 1
+
+            if is_carousel and len(public_urls) < 2:
+                raise RuntimeError(
+                    f"Format carousel membutuhkan minimal 2 gambar, "
+                    f"tapi hanya {len(public_urls)} gambar ditemukan di image_paths. "
+                    f"Tambahkan gambar ke folder assets konten ini terlebih dahulu."
+                )
 
             if is_carousel:
                 # ── Carousel: buat item container per gambar ────────────────

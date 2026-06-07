@@ -61,13 +61,37 @@ try:
     })
 
     insight_map = {}
+    # reach uses time_series with period
     try:
         ins = gget(f'{base}/{ig_id}/insights', {
-          'metric': 'reach,profile_views,website_clicks,follower_count,total_interactions',
-          'period': api_period,
+          'metric': 'reach',
+          'period': api_period if api_period != 'days_28' else 'day',
           'access_token': token,
         })
         for d in ins.get('data', []):
+          insight_map[d.get('name')] = sum(v.get('value', 0) for v in d.get('values', []))
+    except Exception:
+        pass
+    # profile_views, website_clicks, total_interactions require metric_type=total_value with period=day
+    try:
+        ins2 = gget(f'{base}/{ig_id}/insights', {
+          'metric': 'profile_views,website_clicks,total_interactions',
+          'metric_type': 'total_value',
+          'period': 'day',
+          'access_token': token,
+        })
+        for d in ins2.get('data', []):
+          insight_map[d.get('name')] = d.get('total_value', {}).get('value', 0)
+    except Exception:
+        pass
+    # follower_count with period=day
+    try:
+        ins3 = gget(f'{base}/{ig_id}/insights', {
+          'metric': 'follower_count',
+          'period': 'day',
+          'access_token': token,
+        })
+        for d in ins3.get('data', []):
           insight_map[d.get('name')] = sum(v.get('value', 0) for v in d.get('values', []))
     except Exception:
         pass

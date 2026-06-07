@@ -50,7 +50,7 @@ export async function POST(req: Request) {
 
     // ── Input sanitization (allowlist) ────────────────────────────────────────
     const VALID_PLATFORMS = new Set(['instagram', 'tiktok', 'all']);
-    const VALID_FORMATS   = new Set(['auto', 'Carousel', 'Reels', 'Story', 'Single', 'Video', 'Short']);
+    const VALID_FORMATS   = new Set(['auto', 'Carousel', 'Reels', 'Story', 'Single', 'Video', 'Short', 'carousel', 'reels', 'video', 'image']);
 
     const rawPlatform  = String(body.platform  || '').toLowerCase();
     const rawId        = String(body.id        || '');

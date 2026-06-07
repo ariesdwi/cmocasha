@@ -129,12 +129,16 @@ def exchange_to_long_lived(app_id: str, app_secret: str, short_token: str) -> st
         },
     )
     ll_token = data.get("access_token", "")
-    expires_in = data.get("expires_in", "?")
+    expires_in = data.get("expires_in")
     if not ll_token:
         console.print("  [red]✗[/red] Gagal mendapatkan Long-Lived Token. Response:", data)
         sys.exit(1)
 
-    console.print(f"  [green]✓[/green] Long-Lived User Token didapat! Expires in: ~{int(expires_in)//86400} hari")
+    try:
+        days = int(expires_in) // 86400
+        console.print(f"  [green]✓[/green] Long-Lived User Token didapat! Expires in: ~{days} hari")
+    except (TypeError, ValueError):
+        console.print(f"  [green]✓[/green] Long-Lived User Token didapat!")
     return ll_token
 
 

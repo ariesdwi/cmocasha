@@ -38,9 +38,10 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   try {
-    const { filepath, caption } = await req.json();
-    if (!filepath || typeof caption !== 'string') {
-      return NextResponse.json({ error: 'filepath and caption are required' }, { status: 400 });
+    const body = await req.json();
+    const { filepath, caption, format, hook, niche, cta, posting_time, hashtags, slides } = body;
+    if (!filepath) {
+      return NextResponse.json({ error: 'filepath is required' }, { status: 400 });
     }
     // Safety: only allow writes inside the project data/ directory
     const resolved = path.resolve(filepath);
@@ -52,10 +53,28 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: 'File not found' }, { status: 404 });
     }
     const data = JSON.parse(fs.readFileSync(resolved, 'utf8'));
-    // Update wherever caption lives in the file
-    data.caption = caption;
-    if (data.content?.caption_reels !== undefined) data.content.caption_reels = caption;
-    if (data.caption_reels !== undefined) data.caption_reels = caption;
+    // Caption
+    if (typeof caption === 'string') {
+      data.caption = caption;
+      if (data.content?.caption_reels !== undefined) data.content.caption_reels = caption;
+      if (data.caption_reels !== undefined) data.caption_reels = caption;
+    }
+    // Other editable fields
+    if (typeof format === 'string' && format.trim()) data.format = format.trim();
+    if (typeof hook   === 'string' && hook.trim())   { data.hook = hook.trim(); if (data.content) data.content.hook = hook.trim(); }
+    if (typeof niche  === 'string' && niche.trim())  data.niche = niche.trim();
+    if (typeof cta    === 'string' && cta.trim())    { data.cta = cta.trim(); if (data.content) data.content.cta_primary = cta.trim(); }
+    if (typeof posting_time === 'string' && posting_time.trim()) data.posting_time = posting_time.trim();
+    if (typeof hashtags === 'string' && hashtags.trim()) {
+      const tags = hashtags.split(/[\n,\s]+/).map((t: string) => t.trim()).filter((t: string) => t.startsWith('#') ? t : '#' + t).map((t: string) => t.startsWith('#') ? t : '#' + t);
+      data.hashtags = tags;
+      if (data.content) data.content.hashtags = tags;
+    }
+    if (typeof slides === 'string' && slides.trim()) {
+      const slideArr = slides.split('\n').map((s: string) => s.trim()).filter(Boolean);
+      data.slides = slideArr;
+      data.carousel_slides = slideArr;
+    }
     fs.writeFileSync(resolved, JSON.stringify(data, null, 2), 'utf8');
     return NextResponse.json({ success: true });
   } catch (e: any) {

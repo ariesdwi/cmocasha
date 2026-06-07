@@ -125,7 +125,7 @@ def cmd_content(
         help="instagram | tiktok | linkedin | all"),
     count: int = typer.Option(1, "--count", "-c", help="Jumlah konten yang dibuat"),
     topic: Optional[str] = typer.Option(None, "--topic", "-t", help="Topik spesifik konten"),
-    format_type: str = typer.Option("auto", "--format", "-f", help="auto | image | video"),
+    format_type: str = typer.Option("auto", "--format", "-f", help="auto | image | carousel | video | reels"),
     no_shooting: bool = typer.Option(True, "--no-shooting/--allow-shooting", help="Mode video tanpa shooting real"),
     save: bool = typer.Option(True, "--save/--no-save", help="Simpan ke antrian posting"),
 ):

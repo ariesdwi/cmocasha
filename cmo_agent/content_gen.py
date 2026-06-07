@@ -122,6 +122,34 @@ class ContentGenerator:
         self.queue_dir = Path(config.get("scheduler", {}).get("queue_dir", "data/queue"))
         self.queue_dir.mkdir(parents=True, exist_ok=True)
 
+        # ── Load active strategy ─────────────────────────────
+        self.active_strategy: Optional[Dict[str, Any]] = self._load_latest_strategy()
+        if self.active_strategy:
+            logger.info(
+                f"Active strategy loaded: '{self.active_strategy.get('main_objective', '')[:60]}'"
+            )
+        else:
+            logger.info("No active strategy found – content generated without strategy context.")
+
+    def _load_latest_strategy(self) -> Optional[Dict[str, Any]]:
+        """Baca file strategy terbaru dari data/strategies/."""
+        strategy_dir = Path("data/strategies")
+        if not strategy_dir.exists():
+            return None
+        files = sorted(
+            strategy_dir.glob("*.json"),
+            key=lambda f: f.stat().st_mtime,
+            reverse=True,
+        )
+        if not files:
+            return None
+        try:
+            with open(files[0], encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.warning(f"Gagal membaca strategy file: {e}")
+            return None
+
     # ── Public API ───────────────────────────────────────────
 
     def generate_batch(
@@ -131,7 +159,7 @@ class ContentGenerator:
         count: int = 3,
         topic: Optional[str] = None,
         format_type: str = "auto",
-      no_shooting: bool = True,
+        no_shooting: bool = True,
     ) -> List[Dict[str, Any]]:
         """Generate batch konten siap posting."""
         contents = []
@@ -142,16 +170,31 @@ class ContentGenerator:
             else [platform]
         )
 
+        # Ambil daftar content_ideas dari strategy aktif untuk dirotasi
+        strategy_ideas: List[Dict] = []
+        if self.active_strategy:
+            strategy_ideas = self.active_strategy.get("content_ideas", [])
+
         generated = 0
         p_idx = 0
         while generated < count:
             plat = platforms[p_idx % len(platforms)]
+
+            # Pilih idea dari strategy yang cocok dengan platform (rotasi)
+            strategy_hint: Optional[Dict] = None
+            if strategy_ideas:
+                # Cari idea yang sesuai platform, fallback ke rotasi global
+                platform_ideas = [i for i in strategy_ideas if i.get("platform") == plat]
+                pool = platform_ideas if platform_ideas else strategy_ideas
+                strategy_hint = pool[generated % len(pool)]
+
             content = self.generate_single(
                 platform=plat,
                 pillar=pillar,
                 topic=topic,
                 format_type=format_type,
-              no_shooting=no_shooting,
+                no_shooting=no_shooting,
+                strategy_hint=strategy_hint,
             )
             contents.append(content)
             generated += 1
@@ -166,7 +209,8 @@ class ContentGenerator:
         pillar: str = "auto",
         topic: Optional[str] = None,
         format_type: str = "auto",
-      no_shooting: bool = True,
+        no_shooting: bool = True,
+        strategy_hint: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Generate satu konten lengkap untuk platform tertentu."""
 
@@ -221,170 +265,106 @@ class ContentGenerator:
                 f"  • Label/Tag: {usage.get('label_tag', 'Inter – Medium 500 – 12px – UPPERCASE')}\n"
             )
 
+        # Brand color shorthand vars (used in schema templates below)
+        _bc_primary = brand_colors.get('primary',     '#2E7D32')
+        _bc_accent  = brand_colors.get('accent',      '#4CAF50')
+        _bc_bg      = brand_colors.get('background',  '#FFFFFF')
+        _bc_text    = brand_colors.get('text_primary', '#212121')
+
         # Build platform-specific prompt
         # Deteksi apakah format Reels/video
         topic_lower = (topic or "").lower()
+        # Normalise format_type aliases (handle both Title Case from frontend and lowercase)
+        _fmt = format_type.lower()
+        is_carousel = _fmt in ["carousel"]
+        is_single   = _fmt in ["single", "image", "single image"]
         is_reels = (
-            format_type.lower() in ["video", "reels", "reel"]
-            or (format_type == "auto" and ("reels" in topic_lower or "reel" in topic_lower or "video" in topic_lower))
+            _fmt in ["video", "reels", "reel", "short"]
+            or (_fmt == "auto" and ("reels" in topic_lower or "reel" in topic_lower or "video" in topic_lower))
         )
-        is_video = is_reels or (format_type == "auto" and platform == "tiktok") or (format_type.lower() == "video")
-
-        json_schema = None  # None = gunakan flat template + extra
+        is_video = is_reels or (_fmt == "auto" and platform == "tiktok") or (_fmt == "video")
+        # Carousel / Single explicitly requested → never treat as video
+        if is_carousel or is_single:
+            is_reels = False
+            is_video = False
 
         if is_video:
-            # ── TikTok video ─────────────────────────────────────────────────
-            extra = """,
-  "caption_short": "Versi pendek caption khusus TikTok (maks 5 baris)",
-  "hook_visual": "Deskripsi scene visual saat hook diucapkan (0–3 detik pertama)",
-  "carousel_slides": null,
-  "hashtags": {
-    "branded": ["#CashaIndonesia"],
-    "niche": ["#KeuanganCerdas", "#TipsKeuangan"],
-    "volume_tinggi": ["#FinancialFreedom", "#fyp"],
-    "trending": ["#CaraMenabung", "#UangPintar"]
-  },
-  "cta_primary": "Follow untuk tips keuangan tiap hari!",
-  "cta_secondary": "Simpan video ini! 🔖",
-  "best_post_time": {
-    "primary": "19:00 WIB",
-    "secondary": "22:00 WIB"
-  },
-  "content_score": {
-    "engagement_potential": 85,
-    "brand_alignment": 90,
-    "relatability": 88,
-    "shareability": 82,
-    "educational_value": 90,
-    "cmo_recommendation": "Komentar singkat CMO"
-  },
-  "video_production": {
-    "production_constraint": "NO SHOOTING (tanpa footage real/talent kamera)",
-    "asset_strategy": "Motion Graphics + Stock Video + Screencast App",
-    "duration_seconds": 30,
-    "fps": 30,
-    "scene_breakdown": [
-      {
-        "scene": 1,
-        "label": "Hook – Problem",
-        "duration_sec": 4,
-        "timestamp": "0:00 – 0:04",
-        "visual": "Stock video dompet kosong/saldo menipis + overlay teks bold",
-        "text_overlay": "Punya emas tapi nggak tahu total kekayaanmu?",
-        "text_animation": "zoom-in fade",
-        "music_or_sfx": "Upbeat, sedikit melankolis",
-        "vo": "Kalimat hook",
-        "color_palette": ["#2E7D32", "#212121"],
-        "typography": "Plus Jakarta Sans Bold – 52px"
-      },
-      {
-        "scene": 2,
-        "label": "Solusi – Tips Berurutan",
-        "duration_sec": 18,
-        "timestamp": "0:04 – 0:22",
-        "visual": "Sub-scene per tip dengan motion graphic + stock insert + screencast app",
-        "music_or_sfx": "Intensitas meningkat",
-        "vo": "Gunakan Casha untuk atur hartamu...",
-        "sub_scenes": [
-          {
-            "tip": 1,
-            "duration_sec": 4,
-            "visual": "Screencast buka aplikasi",
-            "text_overlay": "Buka Aplikasi Casha 📊",
-            "vo": "Buka aplikasi Casha."
-          },
-          {
-            "tip": 2,
-            "duration_sec": 4,
-            "visual": "Navigasi ke Aset Emas",
-            "text_overlay": "Tambah Aset Emas 🛍️",
-            "vo": "Tambahkan aset emasmu."
-          }
-        ],
-        "color_palette": ["#FFFFFF", "#4CAF50", "#212121"],
-        "typography": "Inter Regular – 28px"
-      },
-      {
-        "scene": 3,
-        "label": "CTA – Close",
-        "duration_sec": 8,
-        "timestamp": "0:22 – 0:30",
-        "visual": "Logo Casha + tombol download animasi",
-        "text_overlay": "Download Casha Sekarang! 🚀",
-        "text_animation": "bounce-in",
-        "music_or_sfx": "Efek suara 'SWISH' atau 'POP'",
-        "vo": "Yuk, mulai sekarang! Download Casha gratis di link bio.",
-        "color_palette": ["#2E7D32", "#4CAF50", "#FFFFFF"],
-        "typography": "Plus Jakarta Sans Bold – 48px",
-        "retention_hook": true,
-        "note": "Animasi CTA menarik perhatian"
-      }
-    ],
-    "bgm_mood": "upbeat / motivational",
-    "transition_style": "quick cut + zoom punch",
-    "subtitle_style": {"font": "Inter Bold", "color": "#FFFFFF", "position": "center-bottom"},
-    "source_recommendation": {
-      "stock_video": "Pexels/Pixabay",
-      "motion_tool": "CapCut/Canva",
-      "illustration_source": "Canva/Freepik/Flaticon",
-      "app_demo": "Screencast penggunaan fitur Casha"
-    }
-  },
-  "target_persona": {
-    "segment": "Segmen spesifik target",
-    "age_range": "18–25",
-    "pain_point": "Pain point spesifik"
-  },
-  "reference_content": ["URL atau judul konten viral sejenis"],
-  "brand_safety_notes": "Hindari klaim return investasi spesifik (regulasi OJK)."
-"""
-        elif platform == "instagram":
-            # ── Instagram carousel / single image ───────────────────────────
-            sizes = specs.get('image_sizes', {})
-            sizes_info = '\\n'.join([f"  • {k.replace('_', ' ').title()}: {v}" for k, v in sizes.items()])
-            extra = f""",
-  "carousel_slides": ["slide 1", "slide 2"],
-  "hashtags": {{
-    "branded": ["#CashaIndonesia"],
-    "niche": ["#KeuanganCerdas"],
-    "volume_tinggi": ["#FinancialFreedom"],
-    "trending": ["#TipsKeuangan"]
-  }},
-  "cta_primary": "Klik link di bio untuk download Casha gratis!",
-  "cta_secondary": "Simpan post ini! 🔖",
-  "best_post_time": {{
-    "primary": "19:00 WIB",
-    "secondary": "12:00 WIB"
-  }},
-  "content_score": {{
-    "engagement_potential": 85,
-    "brand_alignment": 90,
-    "relatability": 85,
-    "shareability": 80,
-    "educational_value": 85,
-    "cmo_recommendation": "Komentar singkat CMO"
-  }},
+            json_schema = f'''{{
+  "id": "auto-generated",
+  "platform": "{platform}",
+  "pillar": "nama pillar yang dipilih",
+  "niche": "sub-topik / niche spesifik (contoh: Gaji Habis Sebelum Akhir Bulan)",
+  "format": "Reels",
+  "hook": "kalimat hook pembuka yang bikin orang berhenti scroll (1–2 kalimat)",
+  "script": [
+    "baris script 1",
+    "baris script 2",
+    "baris script 3",
+    "baris script 4",
+    "baris script 5 (boleh lebih)"
+  ],
+  "caption": "caption PENDEK 2-3 kalimat saja (hook singkat + CTA, tanpa bertele-tele)",
+  "cta": "teks call to action",
+  "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5", "#tag6", "#tag7"],
+  "posting_time": "19:00 WIB",
   "visual_brief": {{
     "brand_colors": {{
-      "primary": "#2E7D32",
-      "accent": "#4CAF50",
-      "background": "#FFFFFF",
-      "text_primary": "#212121"
-    }},
-    "image_dimensions": "Feed Portrait: 1080 x 1350 px (4:5) — REKOMENDASI\\nOpsi lain:\\n{sizes_info}",
-    "layout_guidelines": "Deskripsi layout, grid, hierarki elemen per slide",
-    "typography": {{
-      "headline": "Plus Jakarta Sans – Bold (700) – 48px",
-      "body_text": "Inter – Regular (400) – 16px",
-      "cta_button": "Plus Jakarta Sans – Bold (700) – 16px"
-    }},
-    "visual_elements": "Deskripsi elemen visual utama"
+      "primary": "{_bc_primary}",
+      "accent": "{_bc_accent}",
+      "background": "{_bc_bg}",
+      "text_primary": "{_bc_text}"
+    }}
   }}
-"""
+}}'''
+        elif is_carousel:
+            json_schema = f'''{{
+  "id": "auto-generated",
+  "platform": "{platform}",
+  "pillar": "nama pillar yang dipilih",
+  "niche": "sub-topik / niche spesifik",
+  "format": "Carousel",
+  "hook": "kalimat hook pembuka yang bikin orang berhenti scroll (1–2 kalimat)",
+  "slides": [
+    "Slide 1: judul / hook utama",
+    "Slide 2: poin pertama",
+    "Slide 3: poin kedua",
+    "Slide 4: poin ketiga",
+    "Slide 5: CTA penutup"
+  ],
+  "caption": "caption lengkap siap posting",
+  "cta": "teks call to action",
+  "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5", "#tag6", "#tag7"],
+  "posting_time": "19:00 WIB",
+  "visual_brief": {{
+    "brand_colors": {{
+      "primary": "{_bc_primary}",
+      "accent": "{_bc_accent}",
+      "background": "{_bc_bg}",
+      "text_primary": "{_bc_text}"
+    }}
+  }}
+}}'''
         else:
-            extra = """,
-  "article_outline": ["poin 1", "poin 2"]
-"""
+            json_schema = f'''{{
+  "id": "auto-generated",
+  "platform": "{platform}",
+  "pillar": "nama pillar yang dipilih",
+  "niche": "sub-topik / niche spesifik",
+  "format": "Single Image",
+  "hook": "kalimat hook pembuka yang bikin orang berhenti scroll (1–2 kalimat)",
+  "caption": "caption lengkap siap posting",
+  "cta": "teks call to action",
+  "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5", "#tag6", "#tag7"],
+  "posting_time": "19:00 WIB",
+  "visual_brief": {{
+    "brand_colors": {{
+      "primary": "{_bc_primary}",
+      "accent": "{_bc_accent}",
+      "background": "{_bc_bg}",
+      "text_primary": "{_bc_text}"
+    }}
+  }}
+}}'''
 
         video_mode_instructions = ""
         if no_shooting:
@@ -396,46 +376,123 @@ class ContentGenerator:
   2) Segmen orang sibuk/overwhelmed -> stock video
   3) Segmen pattern interrupt -> motion graphic teks bold
 - Alternatif visual tambahan: ilustrasi/sketsa digital atau slideshow/presentasi bergerak.
+- CAPTION REELS WAJIB SHORT & SIMPLE: maksimal 2-3 kalimat pendek. Langsung hook + CTA. Jangan bertele-tele atau panjang lebar. Contoh: "Gaji numpang lewat? Casha bantu kamu track semua pengeluaran otomatis 💸 Download sekarang!"
 """
         else:
             video_mode_instructions = """
 - Untuk video/Reels, kamu BOLEH gunakan footage shooting real atau on-camera talent jika relevan,
   namun tetap boleh kombinasi dengan stock footage, motion graphics, ilustrasi, dan screencast app.
+- CAPTION REELS WAJIB SHORT & SIMPLE: maksimal 2-3 kalimat pendek. Langsung hook + CTA. Jangan bertele-tele atau panjang lebar.
+"""
+
+        # ── Build strategy context section ──────────────────
+        strategy_section = ""
+        active = self.active_strategy
+        if active:
+            themes      = ", ".join(active.get("key_themes", []))
+            objective   = active.get("main_objective", "")
+            weekly_plan = active.get("weekly_content_plan", [{}])
+            plan        = weekly_plan[0] if weekly_plan else {}
+            campaign    = plan.get("campaign_idea", "")
+            key_msg     = plan.get("key_message", "")
+            plan_focus  = plan.get("focus", "")
+            period_lbl  = active.get("period", "weekly")
+            gen_at      = active.get("generated_at", "")[:10]
+
+            hint_block = ""
+            if strategy_hint:
+                hint_block = (
+                    f"\nCONTENT IDEA DARI STRATEGY (gunakan sebagai inspirasi utama):\n"
+                    f"- Judul: {strategy_hint.get('title', '')}\n"
+                    f"- Pillar: {strategy_hint.get('pillar', '')}\n"
+                    f"- Hook saran: {strategy_hint.get('hook', '')}\n"
+                    f"- Deskripsi: {strategy_hint.get('description', '')}\n"
+                )
+
+            strategy_section = f"""
+ACTIVE MARKETING STRATEGY ({period_lbl.upper()} – {gen_at}):
+- Objektif utama: {objective}
+- Tema kunci: {themes}
+- Fokus minggu ini: {plan_focus}
+- Kampanye aktif: {campaign}
+- Key message: {key_msg}
+WAJIB: konten yang kamu buat HARUS selaras dengan objektif, tema kunci, dan key message di atas.
+Jangan buat konten di luar tema tersebut.{hint_block}
+"""
+
+        # Build campaign series context
+        campaign_info = ""
+        content_style = self.brand.get('content_style', {})
+        campaign_series = self.brand.get('campaign_series', {})
+        active_series_key = campaign_series.get('active', '')
+        active_series = campaign_series.get('series', {}).get(active_series_key, {}) if active_series_key else {}
+        if active_series:
+            char = active_series.get('character', {})
+            budget_sim = active_series.get('budget_simulation', {})
+            features = active_series.get('casha_features_map', [])
+            examples = [
+                campaign_series.get('example_script_day1', ''),
+                campaign_series.get('example_script_day2', ''),
+                campaign_series.get('example_script_day3', ''),
+            ]
+            ex_text = '\n'.join(f'CONTOH {i+1}:\n{e.strip()}' for i, e in enumerate(examples) if e.strip())
+            budget_text = '\n'.join(f'  - {k.replace("_"," ").title()}: Rp{v:,}'.replace(',','.') for k, v in budget_sim.items() if k != 'total')
+            feature_text = '\n'.join(f'  - {f}' for f in features)
+            campaign_info = f"""
+CAMPAIGN SERIES AKTIF: "{active_series.get('title', '')}"
+Karakter: {char.get('name','John')} | Income: Rp{char.get('income',7000000):,}/bulan | Status: {char.get('status','')}
+Problem: {char.get('problem','')} | Goal: {char.get('goal','')}
+
+Simulasi Budget 7 Juta:
+{budget_text}
+
+Fitur Casha yang relevan untuk series ini:
+{feature_text}
+
+WAJIB ikuti struktur konten harian:
+1. Masalah hari ini (situasi John yang relatable)
+2. Input ke Casha (fitur spesifik yang dipakai)
+3. Insight dari Casha (angka nyata: Safe Spend, budget, dll)
+4. Keputusan John (berdasarkan insight Casha)
+5. Closing: "Casha — bantu kamu ambil keputusan keuangan setiap hari."
+
+{ex_text}
 """
 
         prompt = f"""
 Buat konten marketing untuk Casha di platform {platform.upper()}.
 
+
 BRAND:
 - Nama: {self.brand.get('name', 'Casha')}
 - Tagline: {self.brand.get('tagline', '')}
+- Visi Marketing: {self.brand.get('marketing_vision', 'Casha bantu kamu ambil keputusan keuangan setiap hari.')}
 - Target: {self.brand.get('target_audience', {}).get('primary', '')}
 - Pain points audiens: {', '.join(self.brand.get('target_audience', {}).get('pain_points', []))}
 - Brand voice: {self.brand.get('voice', {}).get('style', '')}
 {colors_info}{fonts_info}
+{campaign_info}
+GAYA KONTEN (WAJIB IKUTI):
+- Pendekatan: storytelling karakter fiksi John (gaji 7 juta/bulan, pegawai kantoran) menghadapi tantangan keuangan nyata setiap hari
+- Struktur harian: Masalah → Input ke Casha → Insight Casha (angka nyata) → Keputusan → Closing tagline
+- Closing tagline WAJIB: "Casha — bantu kamu ambil keputusan keuangan setiap hari."
+- Untuk visual/image: ilustrasi karakter flat/modern + UI screenshot Casha (Safe Spend, Chat AI, What If, Liabilities), warna hijau brand, Plus Jakarta Sans bold
+- Hindari: gambar stock generic, terlalu banyak teks per slide, warna di luar palette brand
 
 CONTENT PILLARS TERSEDIA:
 {pillars_info}
-
+{strategy_section}
 INSTRUKSI:
 - {pillar_note}
 - {topic_note}
-- Panjang caption: {specs['caption_length']}
+- Panjang caption: {'20-50 kata MAKSIMAL (WAJIB super pendek, 2-3 kalimat saja, no fluff)' if is_video else specs['caption_length']} (WAJIB <2.000 karakter, usahakan singkat, padat, mudah dibaca, tidak bertele-tele)
 - Format hashtag: {specs['hashtags']}
 - CTA: {specs['ideal_cta']}
+{'- FORMAT WAJIB: CAROUSEL (bukan Reels/video). Hasilkan konten berbasis slide, bukan video.' if is_carousel else ('- FORMAT WAJIB: SINGLE IMAGE (bukan Reels/video). Hasilkan konten satu gambar, bukan video.' if is_single else '')}
 {video_mode_instructions}
 
 Hasilkan dalam format JSON:
-{json_schema if json_schema else f'''{{
-  "id": "auto-generated",
-  "platform": "{platform}",
-  "pillar": "nama pillar yang dipilih",
-  "topic": "topik konten",
-  "format": "jenis format konten (Reels / carousel / single image / video)",
-  "hook": "kalimat pembuka yang sangat menarik (1-2 kalimat)",
-  "caption": "caption lengkap siap posting",
-  "best_post_time": "waktu terbaik posting (misal: 19:00 WIB)"{extra}
-}}'''}
+{json_schema}
 """
 
         # Retry logic: jika JSON terpotong (truncated), coba sekali lagi dengan max_tokens lebih besar
@@ -481,6 +538,25 @@ Hasilkan dalam format JSON:
         content["status"] = "pending"
         content["platform"] = platform
 
+        # Selalu pastikan brand_colors ada di visual_brief (tidak boleh hilang)
+        if not isinstance(content.get("visual_brief"), dict):
+            content["visual_brief"] = {}
+        content["visual_brief"]["brand_colors"] = {
+            "primary":    brand_colors.get("primary",     "#2E7D32"),
+            "accent":     brand_colors.get("accent",      "#4CAF50"),
+            "background": brand_colors.get("background",  "#FFFFFF"),
+            "text_primary": brand_colors.get("text_primary", "#212121"),
+        }
+
+        # Tandai strategy yang dipakai saat generate
+        if self.active_strategy:
+            content["_strategy_ref"] = {
+                "period": self.active_strategy.get("period"),
+                "generated_at": self.active_strategy.get("generated_at", "")[:10],
+                "main_objective": self.active_strategy.get("main_objective", ""),
+                "key_themes": self.active_strategy.get("key_themes", []),
+            }
+
         # Tambahkan signature otomatis ke setiap caption
         signature = """
 
@@ -501,7 +577,12 @@ Threads: @cashaapps
 YouTube: @cashaapps"""
 
         if "caption" in content and isinstance(content["caption"], str):
-            content["caption"] += signature
+            # Instagram: hard limit 2,200 chars, ideal <2,000
+            max_len = 2000 if content.get("platform") == "instagram" else 4000
+            cap = content["caption"]
+            if len(cap) > max_len:
+                cap = cap[:max_len-3].rstrip() + "..."
+            content["caption"] = cap + signature
         elif "caption_short" in content and isinstance(content["caption_short"], str):
             content["caption_short"] += signature
 

@@ -12,6 +12,7 @@ app:
 brand:
   name: "Casha"
   tagline: "Aplikasi Keuangan Cerdas untuk Hidup Lebih Terencana"
+  marketing_vision: "Casha bantu kamu ambil keputusan keuangan setiap hari."
   description: |
     Casha adalah aplikasi manajemen keuangan personal berbasis AI yang
     membantu pengguna melacak pengeluaran, merencanakan anggaran,
@@ -109,6 +110,109 @@ brand:
       - "Financial freedom"
       - "Bisa nabung untuk liburan/rumah"
       - "Tidak stress soal uang"
+
+  # Referensi gaya konten — AI harus mengikuti style storytelling ini
+  content_style:
+    approach: "storytelling karakter fiksi (John/Dika/Raka) yang hidup dengan gaji 7 juta dan menghadapi tantangan keuangan nyata setiap hari"
+    tone: "conversational, relatable, ringan tapi berdampak"
+    structure:
+      - "1. Masalah hari ini: situasi keuangan John hari ini yang relatable"
+      - "2. Input ke Casha: John pakai fitur Casha yang spesifik"
+      - "3. Insight dari Casha: angka/data nyata (Safe Spend, budget, dll)"
+      - "4. Keputusan John: pilihan yang diambil berdasarkan insight Casha"
+      - "5. Closing: tagline brand"
+    closing_tagline: "Casha — bantu kamu ambil keputusan keuangan setiap hari."
+    image_theme:
+      style: "Ilustrasi karakter flat/modern + UI screenshot app Casha"
+      elements:
+        - "Karakter fiksi (laki/perempuan muda) dengan ekspresi relatable"
+        - "Notifikasi/bubble chat yang menggambarkan masalah keuangan"
+        - "Screenshot fitur Casha (Chat AI, Liabilities, Budget, Safe Spend, What If)"
+        - "Warna dominan hijau brand (#2E7D32, #4CAF50) + background putih/light"
+        - "Typography Plus Jakarta Sans bold untuk headline di slide"
+      avoid:
+        - "Gambar stock generic tanpa konteks"
+        - "Terlalu banyak teks dalam satu slide"
+        - "Warna mencolok di luar palette brand"
+
+  # ── Campaign Series Utama ──────────────────────────────────
+  campaign_series:
+    active: "7_hari_gaji_7_juta"
+    series:
+      7_hari_gaji_7_juta:
+        title: "7 Hari Hidup dengan Gaji 7 Juta Pakai Casha"
+        hook_options:
+          - "7 Hari Bertahan Hidup dengan Gaji 7 Juta Pakai Casha"
+          - "Gaji 7 Juta, Bisa Nabung Nggak? Kita Simulasi 7 Hari Pakai Casha."
+          - "Eksperimen: Apakah Gaji 7 Juta Cukup, atau Cuma Numpang Lewat?"
+        character:
+          name: "John"
+          income: 7000000
+          status: "pegawai kantoran"
+          problem: "gaji sering habis sebelum akhir bulan"
+          goal: "hidup aman, bayar cicilan, tetap jajan, dan mulai nabung"
+        budget_simulation:
+          kos: 1500000
+          makan: 1500000
+          transport: 700000
+          pulsa_internet: 200000
+          cicilan_paylater: 800000
+          jajan_kopi: 600000
+          tabungan_dana_darurat: 1000000
+          lain_lain: 700000
+          total: 7000000
+        week_1_setup:
+          day_1: "Gajian 7 juta masuk, langsung bikin budget di Casha — fitur: Income + Budget"
+          day_2: "Input kos, cicilan, dan pengeluaran wajib — fitur: Expense + Liabilities"
+          day_3: "Catat makan siang pertama pakai Chat AI — fitur: Chat AI expense logging"
+          day_4: "Cek Safe Spend Today, ternyata uang aman harian tidak sebesar feeling — fitur: Safe Spend"
+          day_5: "Input paylater di Liabilities — fitur: Liabilities tracking"
+          day_6: "Minta Budget Recommendation dari Casha — fitur: AI Budget Recommendation"
+          day_7: "Weekly recap: uang masih aman atau mulai bocor? — fitur: Dashboard summary"
+        casha_features_map:
+          - "Chat AI: catat expense dengan bahasa natural"
+          - "Safe Spend Today: berapa uang aman dipakai hari ini"
+          - "Liabilities: tracking utang & cicilan"
+          - "Budget Recommendation: AI buatkan alokasi budget"
+          - "What If: simulasi dampak pembelian sebelum checkout"
+          - "Dashboard: ringkasan cashflow, budget vs actual"
+          - "Widget: pantau Safe Spend dari home screen"
+
+    example_script_day1: |
+      **Day 1 — Gajian 7 Juta Masuk. Sekarang Ngapain?**
+      John baru terima notifikasi masuk gaji 7 juta.
+      Biasanya langsung transfer sana-sini tanpa rencana.
+      Kali ini beda. John buka Casha.
+      Dia input income 7 juta lewat Chat AI, lalu minta budget recommendation.
+      Casha langsung bikin alokasi: kos 1,5 juta, makan 1,5 juta, transport 700 ribu,
+      cicilan 800 ribu, jajan 600 ribu, dan tabungan 1 juta.
+      Safe Spend Today John: Rp233.000 per hari.
+      John: "Segini? Serius?"
+      Iya. Tapi setidaknya sekarang John tahu angkanya.
+      Dan tahu adalah langkah pertama buat nggak boncos.
+      **Casha — bantu kamu ambil keputusan keuangan setiap hari.**
+    example_script_day2: |
+      **Day 2 — Kopi 35 Ribu yang Terlihat Tidak Berdosa**
+      John pikir masalah keuangannya besar.
+      Ternyata salah satu pelakunya kecil. Kopi 35 ribu.
+      Sekali beli kelihatan aman. Dua kali masih santai. Tapi kalau hampir tiap hari?
+      John catat lewat Chat AI di Casha. "Kopi 35 ribu tadi pagi."
+      Casha langsung update pengeluaran. Safe Spend Today ikut turun.
+      John buka Dashboard: uang aman hari ini tinggal Rp198.000.
+      "Lah, kok kopi bisa jadi villain di hidup gue?"
+      John nggak berhenti ngopi. Tapi sekarang dia tahu batas amannya.
+      **Casha — bantu kamu ambil keputusan keuangan setiap hari.**
+    example_script_day3: |
+      **Day 3 — Self Reward atau Self Sabotage?**
+      John capek kerja. Sepatu 500 ribu masuk keranjang marketplace.
+      "Gapapa, buat mental health."
+      Tapi John buka Casha dulu. Tanya lewat Chat AI: "What if beli sepatu 500 ribu?"
+      Casha simulasi: Safe spend turun. Budget jajan tipis. Goal dana darurat mundur.
+      Verdict: "Bisa, tapi tidak disarankan sekarang."
+      John terdiam. "Berarti ini bukan self reward… ini self sabotage pakai diskon."
+      John batal checkout. Bukan karena nggak boleh senang-senang.
+      Tapi karena sekarang dia tahu efek keputusan hari ini ke uangnya besok.
+      **Casha — bantu kamu ambil keputusan keuangan setiap hari.**
 
 # ── AI / LLM Settings ───────────────────────────────────────
 ai:
